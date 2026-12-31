@@ -34,16 +34,18 @@ table{border-collapse:collapse}th{text-align:left;padding:3px 20px 3px 0}
 <div class="cols">
 <section><h2>On your phone</h2><p class="soft">This is the page the display will serve at skysill.local. It works, so changes show on the panel above. In first-time setup, the Wi-Fi password “wrong” fails on purpose.</p><iframe id="phone" src="/device" title="The display’s settings page"></iframe></section>
 <section>
-<h2>Time</h2>
+<p id="islive" hidden><b>Live flights.</b> Real planes near the location set on the phone, right now. Add a real flight on the phone to follow it.</p>
+<div data-sample><h2>Time</h2>
 <div class="row"><span id="clock"></span><input id="time" type="range" step="60" aria-label="Clock"></div><div class="row" id="speeds"></div>
 <h2>Make something happen</h2>
 <div id="flights"></div>
-<div class="row" style="margin-top:12px"><button data-do="next">Next screen</button><button data-do="offline" id="offline">Lose data connection</button><button data-do="planes" id="planes">Planes overhead</button></div>
+<div class="row" style="margin-top:12px"><button data-do="next">Next screen</button><button data-do="offline" id="offline">Lose data connection</button><button data-do="planes" id="planes">Planes overhead</button></div></div>
+<div class="row" id="nextlive" hidden><button data-do="next">Next screen</button></div>
 <h2>Start from</h2>
-<div class="row"><button data-do="reset">Three people flying</button><button data-do="firsttime">First-time setup, out of the box</button></div>
-<h2>Flights you can add</h2>
+<div class="row"><button data-do="live">Live flights</button><button data-do="reset">Samples: three people flying</button><button data-do="livefirsttime">First-time setup, out of the box</button></div>
+<div data-sample><h2>Flights you can add</h2>
 <p class="soft">Sample flights that exist here. “Today” is 26 December 2026.</p>
-<table><tr><th>UA2834<td>Phoenix to Newark<tr><th>DL1187<td>Atlanta to Boston<tr><th>SQ21<td>Newark to Singapore<tr><th>LH411<td>New York to Munich<tr><th>AF11<td>New York to Paris<tr><th>QF12<td>Los Angeles to Sydney<tr><th>WN1204<td>Two flights with the same number</table>
+<table><tr><th>UA2834<td>Phoenix to Newark<tr><th>DL1187<td>Atlanta to Boston<tr><th>SQ21<td>Newark to Singapore<tr><th>LH411<td>New York to Munich<tr><th>AF11<td>New York to Paris<tr><th>QF12<td>Los Angeles to Sydney<tr><th>WN1204<td>Two flights with the same number</table></div>
 </section></div>
 </main>
 <script>
@@ -61,13 +63,19 @@ const cmd = async (what, value = 0, id = 0) => { try { const r = await fetch(`/s
 const html = (el, s) => { if (el.dataset.s !== s) { const f = document.activeElement?.dataset.k; el.innerHTML = el.dataset.s = s; if (f) el.querySelector(`[data-k="${f}"]`)?.focus(); } };
 const btn = (label, what, value, id, pressed) => `<button data-do="${what}" data-value="${value}" data-id="${id}" data-k="${what}${id}-${label}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`}>${label}</button>`;
 
+function list(s) {
+  html($('list'), s.playlist.length ? s.playlist.map((p, i) => `<li${i === s.index ? ' class="now"' : ''}>${p.screen}${p.who ? ' · ' + p.who : ''} · ${p.seconds}s</li>`).join('') : '<li>Nothing to show, so the display is off</li>');
+}
 function show(s) {
   state = s;
+  $('islive').hidden = $('nextlive').hidden = !s.live;
+  document.querySelectorAll('[data-sample]').forEach(e => e.hidden = s.live);
+  if (s.live) { list(s); return; }
   $('clock').textContent = time.format(s.clock * 1000) + ' ET';
   $('time').min = s.first; $('time').max = s.last;
   if (document.activeElement !== $('time') || !dragging) $('time').value = s.clock;
   html($('speeds'), [[0, 'Pause'], [1, 'Real time'], [60, '1 min/s'], [300, '5 min/s']].map(([v, l]) => btn(l, 'speed', v, 0, s.speed === v)).join(''));
-  html($('list'), s.playlist.length ? s.playlist.map((p, i) => `<li${i === s.index ? ' class="now"' : ''}>${p.screen}${p.who ? ' · ' + p.who : ''} · ${p.seconds}s</li>`).join('') : '<li>Nothing to show, so the display is off</li>');
+  list(s);
   html($('flights'), s.flights.map(f => `<div class="f"><div><b>${f.person}</b> ${f.flight}</div><div class="row">` +
     btn('Delay 45 min', 'delay', 45, f.id) + btn('Cancel', 'cancel', f.cancelled ? 0 : 1, f.id, f.cancelled) + btn('Divert', 'divert', f.diverted ? 0 : 1, f.id, f.diverted) + '</div></div>').join('') || '<p class="soft">No flights yet. Add one on the phone.</p>');
   $('offline').setAttribute('aria-pressed', s.offline); $('offline').dataset.value = s.offline ? 0 : 1;
@@ -77,7 +85,7 @@ let dragging = false;
 $('time').onpointerdown = () => dragging = true;
 addEventListener('pointerup', () => dragging = false);
 $('time').oninput = e => cmd('clock', e.target.value);
-document.onclick = e => { const b = e.target.closest('[data-do]'); if (!b) return; cmd(b.dataset.do, b.dataset.value, b.dataset.id).then(() => { if (/reset|firsttime/.test(b.dataset.do)) $('phone').src = '/device'; }); };
+document.onclick = e => { const b = e.target.closest('[data-do]'); if (!b) return; cmd(b.dataset.do, b.dataset.value, b.dataset.id).then(() => { if (/live|reset|firsttime/.test(b.dataset.do)) $('phone').src = '/device'; }); };
 
 async function frames() {
   try {

@@ -61,7 +61,7 @@ class App {
 
   // Null, or the reason the flight could not be added.
   const char* add(const std::string& person, const FlightMatch&, const std::string& date, bool pickup, Utc now);
-  void setOverhead(std::vector<OverheadPlane> planes) { in_.overhead = std::move(planes); }
+  void setKey(const std::string& key) { key_ = key; }  // FlightAware, empty for none
   void setHome(Place);
   void startSetup(const std::string& setupPassword);  // 8 digits, new each time
   Setup setup() const { return setup_; }
@@ -106,7 +106,7 @@ class App {
   std::string wifi_ = "Home", wifiPassword_, setupPassword_;
   bool wifiFailed_ = false;
   int extraMin_ = 10;  // traffic, parking, walking in
-  bool hasKey_ = true;
+  std::string key_;
   int brightness_ = 80, nightBrightness_ = 15, nightFrom_ = 22, nightTo_ = 7, utcOffsetMin_ = 0;
   bool night_ = false, dimmed_ = false;
   int nextId_ = 1;

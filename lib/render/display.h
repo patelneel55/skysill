@@ -9,7 +9,8 @@
 
 struct DisplayInput {
   std::vector<TrackedFlight> flights;
-  std::vector<OverheadPlane> overhead;  // nearest first
+  std::vector<OverheadPlane> overhead;
+  bool overheadKnown = true;  // false while there is no recent answer
   Settings settings;
 };
 

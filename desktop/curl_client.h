@@ -1,14 +1,17 @@
-// Web requests for the simulator, through the curl command. One at a time and
-// at most one a second, which is what the free services ask for.
+// Web requests for the simulator, through the curl command. One at a time, and
+// to any one server at most one a second, which is what the free services ask for.
 #pragma once
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <thread>
+
+#include <unistd.h>
 
 #include "http.h"
 
@@ -23,9 +26,9 @@ class CurlClient : public HttpClient {
     shared_->wake.notify_one();
   }
 
-  void get(const std::string& url, std::function<void(int, const std::string&)> done) override {
+  void get(const std::string& url, Done done, const std::string& apiKey) override {
     std::lock_guard<std::mutex> lock(shared_->mutex);
-    shared_->todo.push_back({url, std::move(done), 0, ""});
+    shared_->todo.push_back({url, std::move(done), apiKey, 0, ""});
     shared_->wake.notify_one();
   }
 
@@ -42,7 +45,8 @@ class CurlClient : public HttpClient {
  private:
   struct Job {
     std::string url;
-    std::function<void(int, const std::string&)> done;
+    Done done;
+    std::string apiKey;
     int status;
     std::string body;
   };
@@ -55,18 +59,36 @@ class CurlClient : public HttpClient {
 
   static void fetch(Job& job) {
     if (job.url.find_first_of("'\\\n") != std::string::npos) return;  // it goes through a shell
-    const std::string command = "curl -sL -m 15 --max-filesize 500000 -A skysill-display -w '%{http_code}' '" + job.url + "'";
-    FILE* pipe = popen(command.c_str(), "r");
-    if (!pipe) return;
+    std::string command = "curl -s -m 15 --max-filesize 2000000 -A skysill-display -w '%{http_code}' ";
+    // A key goes in a private file, because anyone on this computer can read a
+    // command line. And it must not follow a redirect to another server.
+    char file[] = "/tmp/skysill-XXXXXX";
+    const int fd = job.apiKey.empty() ? -1 : mkstemp(file);
+    if (fd >= 0) {
+      const std::string config = "header = \"x-apikey: " + job.apiKey + "\"\n";
+      const bool written = write(fd, config.data(), config.size()) == static_cast<ssize_t>(config.size());
+      close(fd);
+      if (written) command += std::string("-K ") + file + " ";
+    } else {
+      command += "-L ";
+    }
+    FILE* pipe = popen((command + "'" + job.url + "'").c_str(), "r");
+    if (!pipe) {
+      if (fd >= 0) unlink(file);
+      return;
+    }
     char buf[4096];
     size_t n;
     while ((n = fread(buf, 1, sizeof buf, pipe)) > 0) job.body.append(buf, n);
-    if (pclose(pipe) || job.body.size() < 3) return;
+    const bool failed = pclose(pipe) != 0;
+    if (fd >= 0) unlink(file);
+    if (failed || job.body.size() < 3) return;
     job.status = std::atoi(job.body.c_str() + job.body.size() - 3);
     job.body.resize(job.body.size() - 3);
   }
 
   static void work(Shared& s) {
+    std::map<std::string, std::chrono::steady_clock::time_point> last;  // by server
     for (;;) {
       Job job;
       {
@@ -76,12 +98,14 @@ class CurlClient : public HttpClient {
         job = std::move(s.todo.front());
         s.todo.pop_front();
       }
+      const std::string server = job.url.substr(0, job.url.find('/', 8));
+      if (last.count(server)) std::this_thread::sleep_until(last[server] + std::chrono::milliseconds(1100));
       fetch(job);
+      last[server] = std::chrono::steady_clock::now();
       {
         std::lock_guard<std::mutex> lock(s.mutex);
         s.finished.push_back(std::move(job));
       }
-      std::this_thread::sleep_for(std::chrono::seconds(1));
     }
   }
 

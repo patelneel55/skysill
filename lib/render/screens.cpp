@@ -150,7 +150,7 @@ void drawEveryone(Canvas& c, const FlightView* people, int count) {
   }
 }
 
-void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, double radiusMi, double t) {
+void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, double radiusMi, double t, bool known) {
   constexpr double cx = 15, cy = 15.5, R = 15;
   for (int k = 0; k < 96; k++) {
     const double a = k / 96.0 * kTurn;
@@ -162,8 +162,8 @@ void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, double ra
     for (int q = 1; q < R; q++) c.blend(roundHalfUp(cx + dx * q), roundHalfUp(cy + dy * q), kGreen, .45 * (1 - j / 18.0));
   }
   if (planes.empty()) {
-    c.text(kMedium, "ALL QUIET", 36, 3, kWhite);
-    c.text(kSmall, "NO PLANES NEARBY", 36, 19, kGrey);
+    c.text(kMedium, known ? "ALL QUIET" : "LOOKING UP", 36, 3, kWhite);
+    c.text(kSmall, known ? "NO PLANES NEARBY" : "WAITING FOR DATA", 36, 19, kGrey);
     return;
   }
 

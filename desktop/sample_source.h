@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../test/fixtures/people.h"
+#include "dates.h"
 #include "source.h"
 
 class SampleSource : public FlightSource {
@@ -30,17 +31,24 @@ class SampleSource : public FlightSource {
     add("WN1204", "SWA1204", "737-800", "N000WN", "HOU", "MSY", 160, 65, 0, "B9");
   }
 
-  void setKey(bool hasKey) override { hasKey_ = hasKey; }
+  void setKey(const std::string& key) override { hasKey_ = !key.empty(); }
 
-  LookupResult lookup(const std::string& number, const std::string& date, Utc now) override {
-    if (offline) return {LookupStatus::Failed, {}};
+  Overhead overhead(double, double, double miles, bool, Utc) override {
+    Overhead up{!offline, {}};
+    if (planes && !offline)
+      for (const auto& p : fixtures::planes()) if (p.distanceMi <= miles) up.planes.push_back(p);
+    return up;
+  }
+
+  LookupResult lookup(const std::string& number, const std::string& date, Utc now, bool = true) override {
+    if (offline) return {LookupStatus::Failed, {}, ""};
     int y = 0, m = 0, d = 0;
     if (std::sscanf(date.c_str(), "%d-%d-%d", &y, &m, &d) != 3) return {};
-    const int ahead = static_cast<int>(days(y, m, d) - days(2026, 12, 26));
-    const double today = static_cast<double>(now - days(2026, 12, 26) * 86400 - 5 * 3600) / 86400;
+    const int ahead = static_cast<int>(daysSince1970(y, m, d) - daysSince1970(2026, 12, 26));
+    const double today = static_cast<double>(now - daysSince1970(2026, 12, 26) * 86400 - 5 * 3600) / 86400;
     LookupResult out;
     if (ahead < -1) return out;
-    if (hasKey_ && ahead > today + 2) return {LookupStatus::TooEarly, {}};
+    if (hasKey_ && ahead > today + 2) return {LookupStatus::TooEarly, {}, ""};
     for (size_t i = 0; i < base_.size(); i++) {
       if (base_[i].flightNo != number) continue;
       const std::string key = number + "-" + date + "-" + std::to_string(i);
@@ -90,14 +98,9 @@ class SampleSource : public FlightSource {
     return it == live_.end() ? nullptr : &it->second;
   }
 
-  bool offline = false;
+  bool offline = false, planes = true;
 
  private:
-  static long days(int y, int m, int d) {  // since 1970
-    y -= m <= 2;
-    const int era = y / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
-    return era * 146097L + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
-  }
   static std::string zone(const std::string& code) {
     static const std::map<std::string, std::string> zones = {
         {"PHX", "America/Phoenix"}, {"SEA", "America/Los_Angeles"}, {"LAX", "America/Los_Angeles"}, {"LHR", "Europe/London"},

@@ -28,6 +28,7 @@ struct TrackedFlight {
   bool paused = false;
   bool cancelled = false, diverted = false, dismissed = false;
   std::string divertedTo;
+  bool offRoute = false;      // the plane with this flight number is somewhere else entirely
   Utc updatedAt = 0;          // last successful update, 0 = never
   bool hasLive = false;       // altitude and speed below come from ADS-B
   double liveAltFt = 0, liveSpeedMph = 0;

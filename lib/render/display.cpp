@@ -26,7 +26,7 @@ void Display::frame(const DisplayInput& in, Utc now, double dt, Canvas& c) {
   const FlightView* v = it == pool.end() ? nullptr : &*it;
 
   switch (slide->screen) {
-    case Screen::Overhead: drawOverhead(c, in.overhead, in.settings.overheadRadiusMi, t); break;
+    case Screen::Overhead: drawOverhead(c, in.overhead, in.settings.overheadRadiusMi, t, in.overheadKnown); break;
     case Screen::Everyone: {
       const int first = slide->page * kPeoplePerPage;
       drawEveryone(c, &active_[first], std::min<int>(kPeoplePerPage, active_.size() - first));

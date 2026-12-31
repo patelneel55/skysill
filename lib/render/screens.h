@@ -12,7 +12,7 @@ void drawAircraft(Canvas&, const FlightView&, double t);
 void drawDeck(Canvas&, const FlightView&);
 void drawPickup(Canvas&, const FlightView&, double t);
 void drawEveryone(Canvas&, const FlightView* people, int count);  // up to 3
-void drawOverhead(Canvas&, const std::vector<OverheadPlane>& nearestFirst, double radiusMi, double t);
+void drawOverhead(Canvas&, const std::vector<OverheadPlane>&, double radiusMi, double t, bool known = true);
 void drawAlert(Canvas&, const FlightView&);  // cancelled or diverted
 
 // Setup messages, with a QR code on the left when there is one to scan.

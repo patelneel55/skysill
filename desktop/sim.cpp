@@ -1,4 +1,5 @@
 // Runs the real display code on this computer and serves it to a browser.
+// Starts with live flights; the page can switch to made-up ones.
 // Usage: sim [port]. Run from the project folder. Only this computer can connect.
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -19,6 +20,7 @@
 
 #include "app.h"
 #include "curl_client.h"
+#include "live_source.h"
 #include "sample_source.h"
 
 namespace {
@@ -26,16 +28,21 @@ namespace {
 constexpr Utc kFirst = fixtures::kNeelDeparture - 4 * 3600, kLast = fixtures::kNeelArrival + 20 * 3600;
 const char* const kScreens[] = {"Flight", "Map", "Aircraft", "Flight deck", "Pickup", "Everyone", "Overhead", "Alert"};
 
+enum class Start { Live, LiveFirstTime, Samples, SamplesFirstTime };
+
 // The device plus the things only a simulator has: its own clock and events.
+// With live flights the clock is the real one, and nothing can be made to happen.
 class World {
  public:
-  explicit World(bool firstTime) : app_(source_, &web_) {
-    app_.setOverhead(fixtures::planes());
-    if (firstTime) {
+  explicit World(Start start)
+      : live_(start == Start::Live || start == Start::LiveFirstTime), app_(live_ ? static_cast<FlightSource&>(real_) : source_, &web_) {
+    if (start == Start::LiveFirstTime || start == Start::SamplesFirstTime) {
       app_.startSetup("48291730");
       return;
     }
     app_.setHome({"Hoboken, New Jersey", 40.744, -74.032});
+    if (live_) return;
+    app_.setKey("sample");
     for (const auto& [person, number] : {std::pair{"NEEL", "UA2834"}, {"MAYA", "AS386"}, {"ARJUN", "BA117"}}) {
       const auto found = source_.lookup(number, "2026-12-26", now());
       app_.add(person, found.matches.at(0), "2026-12-26", found.matches[0].dest == "EWR", now());
@@ -44,7 +51,8 @@ class World {
   World(const World&) = delete;
 
   void step(double dt) {
-    clock_ = std::min(clock_ + dt * speed_, static_cast<double>(kLast));
+    if (live_) clock_ = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+    else clock_ = std::min(clock_ + dt * speed_, static_cast<double>(kLast));
     web_.deliver();
     // Joining a network takes a moment, and the password "wrong" is wrong.
     joining_ = app_.setup() == Setup::Connecting ? joining_ + dt : 0;
@@ -53,11 +61,12 @@ class World {
   }
 
   bool command(const std::string& name, double value, int id) {
-    if (name == "clock") clock_ = std::clamp(value, static_cast<double>(kFirst), static_cast<double>(kLast));
+    if (name == "next") app_.display().next();
+    else if (live_) return false;
+    else if (name == "clock") clock_ = std::clamp(value, static_cast<double>(kFirst), static_cast<double>(kLast));
     else if (name == "speed") speed_ = std::clamp(value, 0.0, 600.0);
-    else if (name == "next") app_.display().next();
     else if (name == "offline") source_.offline = value;
-    else if (name == "planes") app_.setOverhead(value ? fixtures::planes() : std::vector<OverheadPlane>{});
+    else if (name == "planes") source_.planes = value;
     else {
       TrackedFlight* f = nullptr;
       for (const auto& e : app_.entries()) if (e.flight.id == id) f = source_.story(e.key);
@@ -76,8 +85,8 @@ class World {
   std::string json() {
     const Rotator& r = app_.display().rotator();
     std::ostringstream o;
-    o << "{\"clock\":" << now() << ",\"first\":" << kFirst << ",\"last\":" << kLast << ",\"speed\":" << speed_
-      << ",\"offline\":" << (source_.offline ? "true" : "false") << ",\"planes\":" << (app_.input().overhead.empty() ? "false" : "true")
+    o << "{\"live\":" << (live_ ? "true" : "false") << ",\"clock\":" << now() << ",\"first\":" << kFirst << ",\"last\":" << kLast << ",\"speed\":" << speed_
+      << ",\"offline\":" << (source_.offline ? "true" : "false") << ",\"planes\":" << (source_.planes ? "true" : "false")
       << ",\"index\":" << (r.current() ? static_cast<int>(r.index()) : -1) << ",\"playlist\":[";
     for (size_t i = 0; i < r.count(); i++) {
       const Slide& s = r.list()[i];
@@ -109,8 +118,10 @@ class World {
   Utc now() const { return static_cast<Utc>(clock_); }
 
  private:
+  const bool live_;
   SampleSource source_;
   CurlClient web_;
+  LiveSource real_{web_};
   App app_;
   Canvas canvas_;
   double clock_ = static_cast<double>(fixtures::timeAt(.4)), speed_ = 60, joining_ = 0;
@@ -160,7 +171,9 @@ std::string respond(std::unique_ptr<World>& world, const std::string& raw, size_
   else if (q.method == "POST" && q.path == "/sim") {
     const std::string what = q.params["do"];
     bool ok = true;
-    if (what == "reset" || what == "firsttime") world = std::make_unique<World>(what == "firsttime");
+    static const std::map<std::string, Start> starts = {
+        {"live", Start::Live}, {"livefirsttime", Start::LiveFirstTime}, {"reset", Start::Samples}, {"firsttime", Start::SamplesFirstTime}};
+    if (const auto s = starts.find(what); s != starts.end()) world = std::make_unique<World>(s->second);
     else ok = world->command(what, std::atof(q.params["value"].c_str()), std::atoi(q.params["id"].c_str()));
     world->step(0);
     if (ok) r = {200, "application/json", world->json()};
@@ -220,7 +233,7 @@ int main(int argc, char** argv) {
 
   using Clock = std::chrono::steady_clock;
   constexpr auto kFrame = std::chrono::milliseconds(33);
-  auto world = std::make_unique<World>(false);
+  auto world = std::make_unique<World>(Start::Live);
   std::vector<Client> clients;
   auto last = Clock::now(), due = last;
   for (;;) {

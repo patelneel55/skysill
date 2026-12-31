@@ -200,6 +200,7 @@ const P = {
     return [`${esc(name(f.person))}, ${esc(f.flight)}`, `
       ${f.alert ? `<div class="note"><p><b>${f.phase === 'CANCELLED' ? 'This flight was cancelled.' : `Diverted. Now going to ${esc(f.destCity)}.`}</b></p><p>The display shows only this until you clear it.</p><button data-do="dismiss" data-id="${f.id}">Clear from display</button></div>` : ''}
       <p class="big">${head}</p><p class="q" style="font-size:17px">${sub}</p>
+      ${f.offRoute ? `<div class="note"><p>A plane is flying as ${esc(f.flight)} right now, but not from ${esc(f.originCity)} to ${esc(f.destCity)}. The free route lists may be out of date. A FlightAware key would settle it.</p></div>` : ''}
       ${f.choose ? `<div class="note"><p>${esc(f.flight)} is more than one flight that day. Remove this and add it again to choose the right one.</p></div>` : f.waiting ? `<div class="note"><p>Airlines publish details about two days ahead. The display fills them in by itself.</p></div>` : `${routeLine(f)}
       <div class="prev" style="margin-top:var(--s5)"><canvas width="1024" height="256" data-prev="screen=1&flight=${f.id}" role="img" aria-label="Map of the route"></canvas></div>
       <dl class="facts">${facts.join('')}</dl>
@@ -233,7 +234,7 @@ const P = {
       <div class="pair"><label class="t" style="margin-top:var(--s3)" for="slide">Time on each screen</label><output id="slideN">${S.slide} sec</output></div><input id="slide" type="range" min="5" max="60" step="5" value="${S.slide}" data-set="slide" data-unit=" sec">
       <label class="sw"><span>Dim at night</span><input type="checkbox" role="switch" data-set="night"${S.night ? ' checked' : ''}></label>
       <div id="nightBox"${S.night ? '' : ' hidden'}><div class="row" style="flex-wrap:nowrap">${hour('nightFrom')}<span>to</span>${hour('nightTo')}</div><div class="pair"><label class="t" for="nb">Night brightness</label><output id="nbN">${S.nightBrightness ? S.nightBrightness + '%' : 'Off'}</output></div><input id="nb" type="range" min="0" max="50" step="5" value="${S.nightBrightness}" data-set="nightBrightness" data-unit="%"></div>
-      <h2>What it can show</h2><ul class="lines screens">${S.screens.map((s, i) => `<li class="${s.on ? '' : 'off'}"><label class="sw"><span>${s.name}<small>${about[i]}</small></span><input type="checkbox" role="switch" data-screen="${i}"${s.on ? ' checked' : ''}></label><div class="prev"><canvas width="1024" height="256" data-prev="screen=${i}" role="img" aria-label="${s.name} screen"></canvas></div></li>`).join('')}</ul>`];
+      <h2>What it can show</h2><ul class="lines screens">${S.screens.map((s, i) => `<li class="${s.on ? '' : 'off'}"><label class="sw"><span>${s.name}<small>${about[i]}</small></span><input type="checkbox" role="switch" data-screen="${i}"${s.on ? ' checked' : ''}></label>${i === 6 ? `<div class="pair"><label class="t" style="margin-top:0" for="radius">How far to look</label><output id="radiusN">${S.radius} miles</output></div><input id="radius" type="range" min="5" max="50" step="5" value="${S.radius}" data-set="radius" data-unit=" miles" style="margin-bottom:var(--s3)">` : ''}<div class="prev"><canvas width="1024" height="256" data-prev="screen=${i}" role="img" aria-label="${s.name} screen"></canvas></div></li>`).join('')}</ul>`];
   },
   settings() {
     const go = (h, t, s) => `<li><a class="go" href="#${h}"><span>${t}<small>${s}</small></span>${icon.next}</a></li>`;
@@ -256,7 +257,7 @@ const P = {
   },
   data() {
     const rows = [['Live map, altitude and speed', 1], ['Time left, estimated', 1], ['Departure times', 0], ['Delays and cancellations', 0], ['Gates and bags', 0]];
-    return ['Flight data', `<p style="margin-top:var(--s5)">Skysill works without an account. A FlightAware key adds what only the airlines know.</p>
+    return ['Flight data', `${S.keyProblem ? `<div class="note"><p class="err">${esc(S.keyProblem)}</p></div>` : ''}<p style="margin-top:var(--s5)">Skysill works without an account. A FlightAware key adds what only the airlines know.</p>
       <table><tr><th></th><th>No key</th><th>With key</th></tr>${rows.map(([t, free]) => `<tr><td>${t}</td><td>${free ? icon.yes : 'No'}</td><td>${icon.yes}</td></tr>`).join('')}</table>
       <form id="key"><label class="t" for="k">${S.hasKey ? 'Replace your key' : 'FlightAware key'}</label><input id="k" type="password" autocomplete="off"><p class="help" id="keyMsg" role="status">Personal keys include $5 of lookups a month, enough for about 17 long trips. Get one at flightaware.com/aeroapi.</p><button class="main">Save key</button></form>
       ${S.hasKey ? '<button class="plain" data-do="unkey" style="width:100%;margin-top:var(--s2)">Remove the key</button>' : ''}`, '', '#settings'];
@@ -386,7 +387,12 @@ view.addEventListener('submit', async e => {
       draft = {num: $('#num').value.trim(), person: person(), date: $('#date').value}; $('#num').removeAttribute('aria-invalid');
       if (!draft.num) { $('#num').focus(); throw new Error('Enter the flight number.'); }
       if (!draft.person) { $('#who').focus(); throw new Error('Add who’s flying.'); }
-      try { found = {...await api(`/api/lookup?${new URLSearchParams({flight: draft.num, date: draft.date})}`), date: draft.date}; } catch (err) { $('#num').setAttribute('aria-invalid', 'true'); throw err; }
+      const ask = () => api(`/api/lookup?${new URLSearchParams({flight: draft.num, date: draft.date})}`);
+      try {
+        // The display answers at once, even while it is still asking around.
+        for (let tries = 0; (found = await ask()).pending; tries++) { if (tries > 40) throw new Error('That’s taking too long. Try again in a minute.'); say('#findMsg', 'Looking it up'); await new Promise(r => setTimeout(r, 700)); }
+        say('#findMsg', ''); found.date = draft.date;
+      } catch (err) { $('#num').setAttribute('aria-invalid', 'true'); throw err; }
       return go('#confirm');
     }
     if (f.id === 'key') { if (!$('#k').value.trim()) throw new Error('Paste the key first.'); await save({key: $('#k').value}); render(true); }
@@ -407,7 +413,7 @@ view.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'who') $$('#people button').forEach(x => x.setAttribute('aria-pressed', 'false'));
   if (t.id === 'logoZoom' && art) drawLogo();
-  if (t.type === 'range' && t.dataset.set) { $(`#${t.id}N`).textContent = t.dataset.set === 'nightBrightness' && t.value === '0' ? 'Off' : t.value + t.dataset.unit; clearTimeout(t.wait); t.wait = setTimeout(() => save({[t.dataset.set]: t.value}).catch(() => {}), 80); }
+  if (t.type === 'range' && t.dataset.set) { $(`#${t.id}N`).textContent = t.dataset.set === 'nightBrightness' && t.value === '0' ? 'Off' : t.value + t.dataset.unit; clearTimeout(t.wait); t.wait = setTimeout(() => save({[t.dataset.set]: t.value}).then(() => t.id === 'radius' && paint()).catch(() => {}), 80); }
 });
 view.addEventListener('change', async e => {
   const t = e.target;

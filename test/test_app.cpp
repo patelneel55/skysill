@@ -12,6 +12,7 @@ struct Device {
   SampleSource source;
   App app{source};
   Utc now = kNow;
+  Device() { app.setKey("sample"); }
   Response get(const std::string& path, std::map<std::string, std::string> p = {}) { return app.handle({"GET", path, std::move(p), ""}, now); }
   Response post(const std::string& path, std::map<std::string, std::string> p, std::string body = "") {
     return app.handle({"POST", path, std::move(p), std::move(body)}, now);
@@ -49,7 +50,7 @@ void addAndRemove() {
 // Answers from memory, when the test says so.
 struct FakeWeb : HttpClient {
   std::vector<std::pair<std::string, std::function<void(int, const std::string&)>>> asked;
-  void get(const std::string& url, std::function<void(int, const std::string&)> done) override { asked.push_back({url, std::move(done)}); }
+  void get(const std::string& url, Done done, const std::string&) override { asked.push_back({url, std::move(done)}); }
   int count(const std::string& part) const {
     int n = 0;
     for (const auto& a : asked) n += has(a.first, part);
@@ -62,6 +63,7 @@ void pickup() {
   FakeWeb web;
   SampleSource source;
   App app(source, &web);
+  app.setKey("sample");
   const auto post = [&](const std::string& path, std::map<std::string, std::string> p) { return app.handle({"POST", path, std::move(p), ""}, kNow); };
   const auto leave = [&] { return app.input().flights[0].driveMin; };
   post("/api/flights", {{"person", "Neel"}, {"flight", "UA2834"}, {"date", "2026-12-26"}, {"key", source.lookup("UA2834", "2026-12-26", kNow).matches[0].key}, {"pickup", "1"}});

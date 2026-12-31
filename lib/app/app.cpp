@@ -1,17 +1,19 @@
 #include "app.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <sstream>
 
+#include "codes.h"
+#include "geo.h"
 #include "route_maps.h"
 #include "screens.h"
 #include "web_data.h"
 
 namespace {
 constexpr size_t kMaxFlights = 12, kMaxPeople = 12, kMaxName = 12;
-constexpr double kRad = 3.14159265358979323846 / 180;
 
 std::string quoted(const std::string& s) {
   std::string out = "\"";
@@ -56,20 +58,12 @@ std::string flightNumber(const std::string& raw) {
   return letter ? s : "";
 }
 
-std::string airlineOf(const std::string& flightNo) { return flightNo.substr(0, 2); }
-
 uint32_t airlineColor(const std::string& code) {
   static const std::map<std::string, uint32_t> colors = {
       {"AA", 0x4a78ff}, {"DL", 0xe0364c}, {"AS", 0x28a99a}, {"B6", 0x3f7bff}, {"WN", 0xffb020}, {"BA", 0x4a78ff},
       {"LH", 0xffc917}, {"SQ", 0xe0a030}, {"AF", 0x5a70ff}, {"QF", 0xf03030}, {"AC", 0xf03030}, {"EK", 0xe03030}};
   const auto it = colors.find(code);
   return it == colors.end() ? 0xff5a4d : it->second;
-}
-
-double miles(double lat1, double lon1, double lat2, double lon2) {
-  const double a = std::pow(std::sin((lat2 - lat1) * kRad / 2), 2) +
-                   std::cos(lat1 * kRad) * std::cos(lat2 * kRad) * std::pow(std::sin((lon2 - lon1) * kRad / 2), 2);
-  return 3959 * 2 * std::asin(std::min(1.0, std::sqrt(a)));
 }
 
 std::string cityOf(const std::string& code) {
@@ -98,7 +92,7 @@ Drive App::drive(const std::string& airport) const {
   if (const auto it = drives_.find(airport); it != drives_.end()) return {it->second, true};
   Airport a;
   if (!home_.known() || !findAirport(airport, a)) return {};
-  const double road = miles(home_.lat, home_.lon, a.lat, a.lon) * 1.3;
+  const double road = milesBetween(home_.lat, home_.lon, a.lat, a.lon) * 1.3;
   if (road > 250) return {};  // nobody drives that far to pick someone up
   return {static_cast<int>(std::ceil((10 + road / 40 * 60) / 5)) * 5, false};
 }
@@ -174,16 +168,25 @@ const char* App::add(const std::string& rawName, const FlightMatch& m, const std
 }
 
 void App::refresh(Utc now) {
-  source_.setKey(hasKey_);
+  source_.setKey(key_);
   in_.flights.clear();
   for (auto& e : entries_) {
     TrackedFlight& f = e.flight;
     if (e.key.empty()) {  // the source decides cheaply when it is still too early
-      const auto found = source_.lookup(f.flightNo, e.date, now);
+      const auto found = source_.lookup(f.flightNo, e.date, now, false);
       e.choose = found.matches.size() > 1;  // never guess which one was meant
       if (found.matches.size() == 1) resolve(e, found.matches[0]);
     }
-    if (!e.key.empty()) source_.refresh(e.key, f, now);
+    if (!e.key.empty()) {
+      const std::string route = f.origin + f.dest;
+      source_.refresh(e.key, f, now);
+      if (f.origin + f.dest != route) {  // the first guess at the route was wrong
+        Airport a;
+        if (findAirport(f.origin, a)) e.originZone = a.zone;
+        if (findAirport(f.dest, a)) e.destZone = a.zone;
+        f.map = makeRouteMap(f.origin, f.dest);
+      }
+    }
     f.driveMin = -1;
     if (e.pickup && !f.dest.empty()) {
       wantDrive(f.dest, now);
@@ -197,6 +200,12 @@ void App::refresh(Utc now) {
     f.logo = own != ownLogos_.end() ? own->second : found != logos_.end() ? found->second : nullptr;
     in_.flights.push_back(f);
   }
+  // Planes overhead show when nobody is flying, so that is when to ask for them.
+  const bool idle = std::none_of(in_.flights.begin(), in_.flights.end(), [&](const TrackedFlight& f) { return isActive(f, now, in_.settings) || needsAlert(f); });
+  Overhead up;
+  if (home_.known()) up = source_.overhead(home_.lat, home_.lon, in_.settings.overheadRadiusMi, idle && in_.settings.enabled(Screen::Overhead), now);
+  in_.overhead = std::move(up.planes);
+  in_.overheadKnown = up.known;
   dimmed_ = isNight(now);
 }
 
@@ -228,7 +237,7 @@ void App::startSetup(const std::string& setupPassword) {
   logos_.clear();
   ownLogos_.clear();
   setHome({});
-  hasKey_ = false;
+  key_.clear();
   in_.settings = Settings{};
 }
 
@@ -277,12 +286,13 @@ Response App::lookup(const Request& r, Utc now) {
   const std::string number = flightNumber(get(r, "flight")), date = get(r, "date");
   if (number.empty()) return failure(400, "Enter a flight number like UA2834: the airline's two letters, then the number.");
   if (date.size() != 10) return failure(400, "Choose the day the flight leaves.");
-  source_.setKey(hasKey_);
+  source_.setKey(key_);
   const LookupResult found = source_.lookup(number, date, now);
   wantLogo(airlineOf(number), now);
   switch (found.status) {
-    case LookupStatus::NotFound: return failure(404, "No " + number + " that day. Check the number and the date it leaves.");
-    case LookupStatus::Failed: return failure(502, "The display could not get online to look that up. Try again in a minute.");
+    case LookupStatus::Pending: return {200, "application/json", "{\"pending\":true}"};
+    case LookupStatus::NotFound: return failure(404, !found.note.empty() ? found.note : "No " + number + " that day. Check the number and the date it leaves.");
+    case LookupStatus::Failed: return failure(502, !found.note.empty() ? found.note : "The display could not get online to look that up. Try again in a minute.");
     default: break;
   }
   std::ostringstream o;
@@ -350,7 +360,12 @@ Response App::changeSettings(const Request& r) {
     setHome({s->substr(0, 60), lat, lon});
     if (setup_ == Setup::Connected) setup_ = Setup::Done;
   }
-  if (const auto* s = find(r, "key")) hasKey_ = !trimmed(*s).empty();
+  if (const auto* s = find(r, "key")) {
+    const std::string key = trimmed(*s);
+    if (key.size() > 80 || !std::all_of(key.begin(), key.end(), [](unsigned char c) { return std::isalnum(c) || c == '-' || c == '_'; }))
+      return failure(400, "That doesn’t look like a FlightAware key. Copy it again from your FlightAware account.");
+    key_ = key;
+  }
   if (readInt(r, "extra", 0, 60, v)) extraMin_ = v;
   return {};
 }
@@ -439,7 +454,7 @@ std::string App::state(Utc now) const {
   static const char* const stages[] = {"wifi", "connecting", "connected", "done"};
   std::ostringstream o;
   o << "{\"name\":" << quoted(kProductName) << ",\"address\":" << quoted(kAddress) << ",\"locateUrl\":" << quoted(kLocateUrl) << ",\"clock\":" << now << ",\"setup\":\""
-    << stages[static_cast<int>(setup_)] << "\",\"wifi\":" << quoted(wifi_) << ",\"wifiFailed\":" << yes(wifiFailed_) << ",\"hasKey\":" << yes(hasKey_) << ",\"home\":";
+    << stages[static_cast<int>(setup_)] << "\",\"wifi\":" << quoted(wifi_) << ",\"wifiFailed\":" << yes(wifiFailed_) << ",\"hasKey\":" << yes(!key_.empty()) << ",\"keyProblem\":" << quoted(source_.keyProblem()) << ",\"home\":";
   if (home_.known()) o << "{\"name\":" << quoted(home_.name) << "}";
   else o << "null";
   o << ",\"canUndo\":" << yes(!removed_.empty()) << ",\"people\":[";
@@ -462,7 +477,7 @@ std::string App::state(Utc now) const {
       << ",\"estimated\":" << yes(v.airborne() && v.estimated) << ",\"type\":" << quoted(f.type) << ",\"gate\":" << quoted(f.gate) << ",\"bags\":" << quoted(f.bags)
       << ",\"pickup\":" << yes(e.pickup) << ",\"drive\":" << way.minutes << ",\"routed\":" << yes(way.routed)
       << ",\"registration\":" << quoted(f.registration) << ",\"altitude\":" << static_cast<long>(v.altFt) << ",\"speed\":" << static_cast<long>(v.speedMph)
-      << ",\"scheduled\":" << yes(f.schedArr != 0) << ",\"hasLogo\":" << yes(f.logo != nullptr) << "}";
+      << ",\"offRoute\":" << yes(f.offRoute) << ",\"scheduled\":" << yes(f.schedArr != 0) << ",\"hasLogo\":" << yes(f.logo != nullptr) << "}";
   }
   o << "],\"screens\":[";
   for (int i = 0; i < 7; i++) o << (i ? "," : "") << "{\"name\":\"" << screens[i] << "\",\"on\":" << yes(in_.settings.enabled(static_cast<Screen>(i))) << "}";
