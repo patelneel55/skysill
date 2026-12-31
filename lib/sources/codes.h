@@ -1,0 +1,16 @@
+// Turns what aircraft broadcast into what people say, and back.
+#pragma once
+#include <string>
+
+// "UAL2834" -> "UA2834". Callsigns that are not a plain flight number, such as
+// "EZY53RA" or "N509CQ", and airlines not in the table come back unchanged.
+std::string flightNumberOf(const std::string& callsign);
+
+// "UA2834" -> "UAL2834". Also takes a callsign as is. Empty if the airline is unknown.
+std::string callsignOf(const std::string& flightNumber);
+
+// "UA" for "UA2834" and for "UAL2834". Empty if there is no two-letter code.
+std::string airlineOf(const std::string& flightNumber);
+
+// "B39M" -> "737 MAX 9", 9 letters at most. Unknown codes come back unchanged.
+std::string aircraftName(const std::string& typeCode);

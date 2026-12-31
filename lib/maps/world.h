@@ -16,6 +16,7 @@ struct AirportRow {
   char code[4];
   int16_t lat, lon;
   const char* city;
+  uint16_t zone;  // in kZones
 };
 
 extern const int16_t kPoints[];     // longitude, latitude pairs
@@ -26,4 +27,5 @@ extern const Region kRegions[];
 extern const int kRegionCount;
 extern const AirportRow kAirports[];  // sorted by code
 extern const int kAirportCount;
+extern const char* const kZones[];  // IANA time zone names
 }  // namespace world

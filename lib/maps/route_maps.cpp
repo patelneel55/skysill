@@ -93,7 +93,7 @@ bool findAirport(const std::string& iata, Airport& out) {
   const AirportRow* end = kAirports + kAirportCount;
   const AirportRow* a = std::lower_bound(kAirports, end, iata, [](const AirportRow& r, const std::string& c) { return c.compare(r.code) > 0; });
   if (a == end || iata != a->code) return false;
-  out = {a->code, a->city, a->lat / kUnit, a->lon / kUnit};
+  out = {a->code, a->city, kZones[a->zone], a->lat / kUnit, a->lon / kUnit};
   return true;
 }
 

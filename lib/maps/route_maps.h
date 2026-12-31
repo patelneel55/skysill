@@ -6,7 +6,7 @@
 #include "route_map.h"
 
 struct Airport {
-  std::string code, city;
+  std::string code, city, zone;  // zone is an IANA name, like America/New_York
   double lat = 0, lon = 0;
 };
 bool findAirport(const std::string& iata, Airport& out);
