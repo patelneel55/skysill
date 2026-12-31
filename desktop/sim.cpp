@@ -1,0 +1,248 @@
+// Runs the real display code on this computer and serves it to a browser.
+// Usage: sim [port]. Run from the project folder. Only this computer can connect.
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <csignal>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <sstream>
+
+#include "app.h"
+#include "curl_client.h"
+#include "sample_source.h"
+
+namespace {
+
+constexpr Utc kFirst = fixtures::kNeelDeparture - 4 * 3600, kLast = fixtures::kNeelArrival + 20 * 3600;
+const char* const kScreens[] = {"Flight", "Map", "Aircraft", "Flight deck", "Pickup", "Everyone", "Overhead", "Alert"};
+
+// The device plus the things only a simulator has: its own clock and events.
+class World {
+ public:
+  explicit World(bool firstTime) : app_(source_, &web_) {
+    app_.setOverhead(fixtures::planes());
+    if (firstTime) {
+      app_.startSetup("48291730");
+      return;
+    }
+    app_.setHome({"Hoboken, New Jersey", 40.744, -74.032});
+    for (const auto& [person, number] : {std::pair{"NEEL", "UA2834"}, {"MAYA", "AS386"}, {"ARJUN", "BA117"}}) {
+      const auto found = source_.lookup(number, "2026-12-26", now());
+      app_.add(person, found.matches.at(0), "2026-12-26", found.matches[0].dest == "EWR", now());
+    }
+  }
+  World(const World&) = delete;
+
+  void step(double dt) {
+    clock_ = std::min(clock_ + dt * speed_, static_cast<double>(kLast));
+    web_.deliver();
+    // Joining a network takes a moment, and the password "wrong" is wrong.
+    joining_ = app_.setup() == Setup::Connecting ? joining_ + dt : 0;
+    if (joining_ > 3) app_.wifiResult(app_.wifiPassword() != "wrong");
+    app_.frame(now(), dt, canvas_);
+  }
+
+  bool command(const std::string& name, double value, int id) {
+    if (name == "clock") clock_ = std::clamp(value, static_cast<double>(kFirst), static_cast<double>(kLast));
+    else if (name == "speed") speed_ = std::clamp(value, 0.0, 600.0);
+    else if (name == "next") app_.display().next();
+    else if (name == "offline") source_.offline = value;
+    else if (name == "planes") app_.setOverhead(value ? fixtures::planes() : std::vector<OverheadPlane>{});
+    else {
+      TrackedFlight* f = nullptr;
+      for (const auto& e : app_.entries()) if (e.flight.id == id) f = source_.story(e.key);
+      if (!f) return false;
+      if (name == "cancel") f->cancelled = value;
+      else if (name == "divert") f->diverted = value, f->divertedTo = value ? "PHL" : "";
+      else if (name == "delay") {
+        const Utc by = static_cast<Utc>(value) * 60;
+        if (clock_ < f->actDep) f->estDep += by, f->actDep += by;
+        f->estArr += by, f->actArr += by;
+      } else return false;
+    }
+    return true;
+  }
+
+  std::string json() {
+    const Rotator& r = app_.display().rotator();
+    std::ostringstream o;
+    o << "{\"clock\":" << now() << ",\"first\":" << kFirst << ",\"last\":" << kLast << ",\"speed\":" << speed_
+      << ",\"offline\":" << (source_.offline ? "true" : "false") << ",\"planes\":" << (app_.input().overhead.empty() ? "false" : "true")
+      << ",\"index\":" << (r.current() ? static_cast<int>(r.index()) : -1) << ",\"playlist\":[";
+    for (size_t i = 0; i < r.count(); i++) {
+      const Slide& s = r.list()[i];
+      std::string who;
+      for (const auto& e : app_.entries()) if (e.flight.id == s.flightId) who = e.flight.person;
+      o << (i ? "," : "") << "{\"screen\":\"" << kScreens[static_cast<int>(s.screen)] << "\",\"who\":\"" << who << "\",\"seconds\":" << s.seconds << "}";
+    }
+    o << "],\"flights\":[";
+    bool first = true;
+    for (const auto& e : app_.entries()) {
+      const TrackedFlight* f = source_.story(e.key);
+      if (!f) continue;
+      o << (first ? "" : ",") << "{\"id\":" << e.flight.id << ",\"person\":\"" << e.flight.person << "\",\"flight\":\"" << f->flightNo
+        << "\",\"cancelled\":" << (f->cancelled ? "true" : "false") << ",\"diverted\":" << (f->diverted ? "true" : "false") << "}";
+      first = false;
+    }
+    o << "]}";
+    return o.str();
+  }
+
+  // Brightness is a panel setting on the device, so it is applied here.
+  std::string pixels() const {
+    std::string s(reinterpret_cast<const char*>(canvas_.data()), Canvas::kBytes);
+    for (char& c : s) c = static_cast<char>(static_cast<uint8_t>(c) * app_.brightness());
+    return s;
+  }
+
+  App& app() { return app_; }
+  Utc now() const { return static_cast<Utc>(clock_); }
+
+ private:
+  SampleSource source_;
+  CurlClient web_;
+  App app_;
+  Canvas canvas_;
+  double clock_ = static_cast<double>(fixtures::timeAt(.4)), speed_ = 60, joining_ = 0;
+};
+
+std::string decoded(const std::string& s) {
+  std::string out;
+  for (size_t i = 0; i < s.size(); i++) {
+    if (s[i] == '+') out += ' ';
+    else if (s[i] == '%' && i + 2 < s.size()) out += static_cast<char>(std::strtol(s.substr(i + 1, 2).c_str(), nullptr, 16)), i += 2;
+    else out += s[i];
+  }
+  return out;
+}
+void readParams(const std::string& text, std::map<std::string, std::string>& out) {
+  std::istringstream in(text);
+  std::string pair;
+  while (std::getline(in, pair, '&'))
+    if (const size_t eq = pair.find('='); eq != std::string::npos) out[decoded(pair.substr(0, eq))] = decoded(pair.substr(eq + 1));
+}
+
+Response page(const char* file) {
+  std::ifstream f(file, std::ios::binary);
+  Response r{200, "text/html; charset=utf-8", {std::istreambuf_iterator<char>(f), {}}};
+  if (r.body.empty()) r = {500, "text/plain", std::string(file) + " not found. Start the simulator from the project folder."};
+  return r;
+}
+
+std::string respond(std::unique_ptr<World>& world, const std::string& raw, size_t headEnd) {
+  Request q;
+  std::istringstream in(raw);
+  std::string target;
+  in >> q.method >> target;
+  const size_t mark = target.find('?');
+  q.path = target.substr(0, mark);
+  if (mark != std::string::npos) readParams(target.substr(mark + 1), q.params);
+  q.body = raw.substr(headEnd);
+  if (raw.substr(0, headEnd).find("application/x-www-form-urlencoded") != std::string::npos) readParams(q.body, q.params);
+
+  Response r{404, "application/json", "{}"};
+  if (q.method == "GET" && q.path == "/") r = page("desktop/sim.html");
+  else if (q.method == "GET" && q.path == "/device") r = page("data/index.html");
+  else if (q.method == "GET" && q.path == "/locate") r = page("web/locate.html");
+  else if (q.method == "GET" && q.path == "/overpass.woff2") r = page("data/overpass.woff2"), r.type = "font/woff2";
+  else if (q.method == "GET" && q.path == "/frame") r = {200, "application/octet-stream", world->pixels()};
+  else if (q.method == "GET" && q.path == "/sim") r = {200, "application/json", world->json()};
+  else if (q.method == "POST" && q.path == "/sim") {
+    const std::string what = q.params["do"];
+    bool ok = true;
+    if (what == "reset" || what == "firsttime") world = std::make_unique<World>(what == "firsttime");
+    else ok = world->command(what, std::atof(q.params["value"].c_str()), std::atoi(q.params["id"].c_str()));
+    world->step(0);
+    if (ok) r = {200, "application/json", world->json()};
+  } else if (q.method == "GET" && q.path == "/api/networks") {  // the device will scan for these
+    r = {200, "application/json", R"([{"name":"Home","bars":3,"locked":true},{"name":"Home-Guest","bars":3,"locked":false},{"name":"Maple 2.4","bars":2,"locked":true},{"name":"NETGEAR41","bars":1,"locked":true}])"};
+  } else if (q.path.compare(0, 5, "/api/") == 0) {
+    r = world->app().handle(q, world->now());
+  }
+  return "HTTP/1.1 " + std::to_string(r.status) + (r.status == 200 ? " OK" : " Error") + "\r\nContent-Type: " + r.type + "\r\nContent-Length: " +
+         std::to_string(r.body.size()) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + r.body;
+}
+
+struct Client {
+  int fd;
+  std::string in, out;
+};
+
+// Returns false when the connection is finished.
+bool serve(std::unique_ptr<World>& world, Client& c) {
+  if (c.out.empty()) {
+    char buf[4096];
+    const ssize_t n = read(c.fd, buf, sizeof buf);
+    if (n <= 0) return n < 0 && errno == EAGAIN;
+    c.in.append(buf, n);
+    if (c.in.size() > 16384) return false;
+    const size_t head = c.in.find("\r\n\r\n");
+    if (head == std::string::npos) return true;
+    size_t length = 0;
+    std::string lower = c.in.substr(0, head);
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) { return std::tolower(ch); });
+    if (const size_t at = lower.find("content-length:"); at != std::string::npos) length = std::strtoul(lower.c_str() + at + 15, nullptr, 10);
+    if (c.in.size() < head + 4 + length) return true;
+    c.out = respond(world, c.in, head + 4);
+  }
+  const ssize_t n = write(c.fd, c.out.data(), c.out.size());
+  if (n < 0) return errno == EAGAIN;
+  c.out.erase(0, n);
+  return !c.out.empty();
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  const int port = argc > 1 ? std::atoi(argv[1]) : 8032;
+  std::signal(SIGPIPE, SIG_IGN);
+  const int listener = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
+  setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<uint16_t>(port));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof addr) || listen(listener, 16)) {
+    std::cerr << "Port " << port << " is in use. Try: make sim PORT=8033\n";
+    return 1;
+  }
+  fcntl(listener, F_SETFL, O_NONBLOCK);
+  std::cout << "Simulator running at http://localhost:" << port << "  (Ctrl-C to stop)" << std::endl;
+
+  using Clock = std::chrono::steady_clock;
+  constexpr auto kFrame = std::chrono::milliseconds(33);
+  auto world = std::make_unique<World>(false);
+  std::vector<Client> clients;
+  auto last = Clock::now(), due = last;
+  for (;;) {
+    const auto now = Clock::now();
+    if (now >= due) {
+      world->step(std::min(.25, std::chrono::duration<double>(now - last).count()));
+      last = now;
+      due = now + kFrame;
+    }
+    std::vector<pollfd> fds = {{listener, POLLIN, 0}};
+    for (const auto& c : clients) fds.push_back({c.fd, static_cast<short>(c.out.empty() ? POLLIN : POLLOUT), 0});
+    const auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(due - Clock::now()).count();
+    if (poll(fds.data(), fds.size(), static_cast<int>(std::max<long long>(0, wait))) <= 0) continue;
+    for (size_t i = clients.size(); i-- > 0;)
+      if (fds[i + 1].revents && !serve(world, clients[i])) {
+        close(clients[i].fd);
+        clients.erase(clients.begin() + i);
+      }
+    if (fds[0].revents)
+      for (int fd; (fd = accept(listener, nullptr, nullptr)) >= 0;) {
+        fcntl(fd, F_SETFL, O_NONBLOCK);
+        clients.push_back({fd, "", ""});
+      }
+  }
+}

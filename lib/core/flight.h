@@ -1,0 +1,78 @@
+// What we know about a flight, and what that means at a given moment.
+#pragma once
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "route_map.h"
+#include "settings.h"
+
+using Logo = std::array<uint8_t, 24 * 24 * 3>;  // RGB rows, black is off
+
+using Utc = int64_t;  // seconds since 1970, 0 = unknown
+
+enum class Phase { Scheduled, Delayed, Boarding, Climb, Cruise, Descent, Landed, Done, Cancelled, Diverted };
+const char* phaseName(Phase);
+
+// Filled in from the user's entry and the data sources.
+struct TrackedFlight {
+  int id = 0;
+  std::string person, flightNo, callsign, registration, type, origin, dest;
+  Utc schedDep = 0, estDep = 0, actDep = 0;
+  Utc schedArr = 0, estArr = 0, actArr = 0;
+  std::string gate, bags, arrivalTemp;
+  std::string meetNote;       // shown on Pickup after landing
+  int driveMin = -1;          // drive to the arrival airport, -1 = nobody is picking them up
+  bool paused = false;
+  bool cancelled = false, diverted = false, dismissed = false;
+  std::string divertedTo;
+  Utc updatedAt = 0;          // last successful update, 0 = never
+  bool hasLive = false;       // altitude and speed below come from ADS-B
+  double liveAltFt = 0, liveSpeedMph = 0;
+  uint32_t tailColor = 0xff5a4d;
+  std::shared_ptr<const Logo> logo;  // null = a plain tail in tailColor
+  std::shared_ptr<const RouteMap> map;  // null when the route is unknown
+};
+
+// Everything the renderer needs, already worked out. Rebuild about once a second.
+struct FlightView {
+  int id = 0;
+  std::string person, flightNo, callsign, registration, type, origin, dest;
+  Phase phase = Phase::Scheduled;
+  double progress = 0;        // 0 until takeoff, 1 once landed
+  int minutesLeft = 0;
+  bool late = false, stale = false;
+  bool estimated = true;      // altitude and speed are not live
+  double altFt = 0, speedMph = 0;
+  std::string headline;       // time left, or a status when not in the air
+  std::string shortStatus;    // the same for Everyone, 6 characters at most
+  std::vector<std::string> details;
+  std::string gate, bags, arrivalTemp, meetNote, divertedTo;
+  bool pickup = false;
+  int leaveInMin = 0;
+  uint32_t tailColor = 0;
+  std::shared_ptr<const Logo> logo;
+  std::shared_ptr<const RouteMap> map;  // null when the route is unknown
+
+  bool landed() const { return progress >= 1; }
+  bool airborne() const { return progress > 0 && progress < 1; }
+};
+
+FlightView makeView(const TrackedFlight&, Utc now);
+bool isActive(const TrackedFlight&, Utc now, const Settings&);
+bool needsAlert(const TrackedFlight&);
+
+// Rough altitude for a point along the route, used when there is no live data
+// and for the part of the profile that has not been flown yet.
+constexpr double kCruiseFt = 37000;
+double estimatedAltitude(double progress);
+
+struct OverheadPlane {
+  std::string name, type, origin, dest;  // origin and dest are empty when the route is unknown
+  double altFt = 0, distanceMi = 0, bearing = 0;
+};
+
+std::string withCommas(double);
+std::string hoursMinutes(int minutes);  // "3H 55M" or "45 MIN"

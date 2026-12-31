@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Skysill</title><meta name="description" content="Choose which flights the display follows and how it looks."><meta name="theme-color" content="#0a0a0a">
+<style>
+/* Hallmark · v2.0.0 · shape: app screen · scope: app · theme: airport sign (the project's own, from simulator.html) · signature: the live LED bar over a yellow airport sign */
+/* critique: yellow belongs to the sign and the plane's track; the one primary action per page is solid; every number shown comes from the display */
+@font-face{font-family:Overpass;src:url(/overpass.woff2) format("woff2");font-weight:400 800;font-display:swap}
+:root{
+  color-scheme:light dark;caret-color:var(--color-ink);
+  --font-body:Overpass,system-ui,sans-serif;
+  --color-sign:#ffc917;--color-on-sign:#141414;--color-led:#0a0a0a;
+  --color-paper:light-dark(#ffffff,#161616);--color-paper-2:light-dark(#f3f2ee,#222221);
+  --color-ink:light-dark(#141414,#f4f3ef);--color-ink-2:light-dark(#5a5850,#b9b6ad);
+  --color-rule:light-dark(#dfdcd3,#393834);--color-edge:light-dark(#827f76,#8b887f);
+  --color-action:light-dark(#141414,#ffc917);--color-on-action:light-dark(#ffffff,#141414);
+  --color-good:light-dark(#0b6b38,#5fd793);--color-warn:light-dark(#8a4b00,#ffb84d);--color-error:light-dark(#b3261e,#ff9d94);
+  --color-focus:light-dark(#0a58ff,#8db4ff);
+  --r:10px;--dur:140ms;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:36px;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--color-paper);color:var(--color-ink);font:400 17px/1.45 var(--font-body);padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+.w{max-width:32rem;margin:auto;padding-inline:var(--s4)}
+h1,h2{text-wrap:balance;overflow-wrap:break-word;font-weight:800}
+h2{font-size:21px;line-height:1.2;margin:var(--s6) 0 var(--s2)}
+p{margin:0 0 var(--s3)}
+.q{color:var(--color-ink-2);font-size:15px}
+.help{color:var(--color-ink-2);font-size:15px;margin:var(--s2) 0 0;min-height:1lh}
+.err{color:var(--color-error)}.good{color:var(--color-good)}.warn{color:var(--color-warn)}
+[hidden]{display:none!important}
+::selection{background:var(--color-sign);color:var(--color-on-sign)}
+:focus-visible{outline:3px solid var(--color-focus);outline-offset:2px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+.top{position:sticky;top:0;z-index:3}
+.led{background:var(--color-led);padding:calc(var(--s3) + env(safe-area-inset-top)) var(--s3) var(--s3)}
+canvas{display:block;width:100%}
+.led canvas{max-width:32rem;margin:auto}
+.sign{background:var(--color-sign);color:var(--color-on-sign)}
+.sign>div{display:flex;align-items:center;gap:var(--s2);min-height:60px}
+.sign h1{font-size:26px;line-height:1.1;margin:0;flex:1;padding-top:3px}
+.sign a{color:inherit;display:grid;place-items:center;width:44px;height:44px;border-radius:var(--r)}
+.sign a.back{margin-left:-12px}.sign a.plus{background:var(--color-on-sign);color:var(--color-sign)}
+.sign span{font-weight:600;font-size:15px}
+.lost{background:var(--color-error);color:var(--color-paper);padding:var(--s3) var(--s4);text-align:center;font-weight:600}
+
+nav{position:fixed;inset:auto 0 0;z-index:3;background:var(--color-paper);border-top:1px solid var(--color-rule);padding-bottom:env(safe-area-inset-bottom)}
+nav div{display:grid;grid-template-columns:repeat(3,1fr);max-width:32rem;margin:auto}
+nav a{display:grid;justify-items:center;align-content:center;gap:2px;min-height:64px;color:var(--color-ink-2);text-decoration:none;font-weight:600;font-size:14px}
+nav a[aria-current]{color:var(--color-ink);font-weight:800}nav a[aria-current] svg{stroke-width:3}
+nav a:focus-visible{outline-offset:-4px}
+
+button,.btn{font:700 17px/1.2 var(--font-body);min-height:46px;padding:var(--s3) var(--s4) 9px;border:1.5px solid var(--color-edge);border-radius:var(--r);background:transparent;color:var(--color-ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);text-decoration:none;transition:background-color var(--dur)}
+.main{background:var(--color-action);border-color:var(--color-action);color:var(--color-on-action);width:100%;min-height:54px;margin-top:var(--s4)}
+.plain{border-color:transparent;text-decoration:underline;text-underline-offset:4px;padding-inline:var(--s1)}
+button:active,.btn:active{transform:translateY(1px)}button[disabled]{opacity:.55;cursor:not-allowed}
+@media(hover:hover){button:not(.main):not([aria-pressed=true]):hover{background:var(--color-paper-2)}}
+.row{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s2)}.seg button{padding-inline:var(--s1)}
+button[aria-pressed=true]{background:var(--color-ink);border-color:var(--color-ink);color:var(--color-paper)}
+
+label.t,legend{display:block;font-weight:700;margin:var(--s5) 0 var(--s2);padding:0}
+fieldset{border:0;margin:var(--s5) 0 0;padding:0}legend{margin-top:0}
+a{color:inherit}
+input:not([type=checkbox],[type=range],[type=file],[type=radio]),select{width:100%;min-height:52px;padding:var(--s3) var(--s3) 9px;font:400 17px var(--font-body);color:var(--color-ink);background:var(--color-paper);border:1.5px solid var(--color-edge);border-radius:var(--r);outline:3px solid transparent;outline-offset:-3px}
+input:focus-visible,select:focus-visible{outline-color:var(--color-focus)}
+input[aria-invalid=true]{border-color:var(--color-error)}
+input.num{font-variant-numeric:tabular-nums;font-weight:800!important;font-size:40px!important;line-height:1;min-height:76px!important;padding-top:20px!important;text-transform:uppercase}
+input.num::placeholder{color:var(--color-rule)}
+input[type=range]{width:100%;min-height:44px;accent-color:var(--color-action);margin:0}
+
+.fl{display:block;padding:var(--s4) 0;border-bottom:1px solid var(--color-rule);color:inherit;text-decoration:none}
+.fl .a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--s3);align-items:center}
+.mark{width:40px;height:40px;border-radius:6px;background:var(--color-led);overflow:hidden}
+.who{font-weight:800;font-size:20px;line-height:1.15}.who small{display:block;font-weight:400;font-size:15px;color:var(--color-ink-2)}
+.st{text-align:right;font-weight:800;font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums}.st small{display:block;font-weight:600;font-size:15px}
+.route{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--s3);align-items:center;margin-top:var(--s3)}
+.code{font-weight:800;font-size:34px;line-height:1;padding-top:5px}
+.track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--color-sign) var(--p),var(--color-rule) var(--p));position:relative}
+.track svg{position:absolute;left:clamp(0px,calc(var(--p) - 13px),calc(100% - 26px));top:-11px;width:26px;height:26px;fill:var(--color-ink);stroke:var(--color-paper);stroke-width:1.5}
+.ends{display:flex;justify-content:space-between;gap:var(--s3);font-size:15px;color:var(--color-ink-2);font-variant-numeric:tabular-nums}.ends span:last-child{text-align:right}
+.dim .code,.dim .who,.dim .st{color:var(--color-ink-2)}
+.ends b{color:var(--color-ink);font-weight:700}
+
+.big{font-weight:800;font-size:52px;line-height:1;letter-spacing:-.02em;margin:var(--s5) 0 var(--s1);font-variant-numeric:tabular-nums}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4) var(--s3);margin:var(--s5) 0 0}.facts dt{color:var(--color-ink-2);font-size:15px}.facts dd{margin:0;font-weight:700;font-size:19px;line-height:1.2;overflow-wrap:anywhere}
+.prev{background:var(--color-led);border-radius:var(--r);padding:var(--s2)}
+.note{background:var(--color-paper-2);border-radius:var(--r);padding:var(--s4);margin:var(--s4) 0}.note p:last-child{margin:0}.note .btn,.note button{margin-top:var(--s1)}
+.sw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s4);align-items:center;padding:var(--s3) 0;font-weight:700;cursor:pointer;min-height:48px}
+.sw small{display:block;font-weight:400;font-size:15px;color:var(--color-ink-2)}
+.sw input{appearance:none;width:52px;height:30px;margin:0;border-radius:15px;background:var(--color-edge);position:relative;cursor:pointer;transition:background-color var(--dur)}
+.sw input::after{content:"";position:absolute;inset:3px auto auto 3px;width:24px;height:24px;border-radius:50%;background:var(--color-paper);transition:transform var(--dur)}
+.sw input:checked{background:var(--color-good)}.sw input:checked::after{transform:translateX(22px)}
+.lines{list-style:none;margin:0;padding:0}.lines>li{border-bottom:1px solid var(--color-rule)}
+.go{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s3);align-items:center;min-height:72px;padding:var(--s3) 0;color:inherit;text-decoration:none;width:100%;border:0;border-radius:0;text-align:left;font-weight:700;font-size:18px}
+.go small{display:block;font-weight:400;font-size:15px;color:var(--color-ink-2)}.go>svg{color:var(--color-ink-2)}
+.pair{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3)}.pair label.t{margin-bottom:0}.pair output{font-weight:700;font-variant-numeric:tabular-nums}
+.screens>li{border:0;padding:0 0 var(--s4)}.off .prev canvas{opacity:.35}
+.pick{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s3);align-items:center;padding:var(--s4) 0;border-bottom:1px solid var(--color-rule);cursor:pointer}.pick input{width:24px;height:24px;margin:0;accent-color:var(--color-action)}
+.logos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4) var(--s3);margin:var(--s4) 0}
+.logos button{display:grid;justify-items:stretch;gap:var(--s2);padding:0;border:0;min-height:0}.logos .mark{width:100%;height:auto;aspect-ratio:1;border-radius:var(--r);padding:8%}
+.edit{display:grid;grid-template-columns:128px minmax(0,1fr);gap:var(--s4);align-items:center}.edit .mark{width:128px;height:128px;padding:8px;border-radius:var(--r)}
+.file{position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}.file:focus-within{outline:3px solid var(--color-focus);outline-offset:2px}
+ol{padding:0;margin:var(--s4) 0;list-style:none;counter-reset:n}ol li{counter-increment:n;display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start;padding:var(--s3) 0}ol li::before{content:counter(n);font-weight:800;font-size:21px;line-height:1.15}
+.spin{width:44px;height:44px;border:5px solid var(--color-rule);border-top-color:var(--color-ink);border-radius:50%;margin:var(--s6) auto var(--s4);animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}
+table{border-collapse:collapse;width:100%}td,th{padding:var(--s3) 0;border-bottom:1px solid var(--color-rule);text-align:left;font-weight:400}th{font-weight:700;font-size:15px;color:var(--color-ink-2)}td+td,th+th{text-align:center;width:5.5rem}td svg{margin:auto}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation-duration:4s!important}}
+</style></head><body>
+<div class="top"><div class="led"><canvas id="led" width="1024" height="256" role="img" aria-label="What the display is showing now"></canvas></div>
+<div class="lost" id="lost" role="alert" hidden>Can’t reach the display. Is it plugged in, and is your phone on the same Wi-Fi?</div>
+<header class="sign"><div class="w" id="sign"></div></header></div>
+<main class="w" id="view"><noscript><p>This page needs JavaScript to change the display’s settings.</p></noscript></main>
+<nav id="nav" aria-label="Pages" hidden><div>
+<a href="#flights"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M22 12c0-1-1-1.7-2.2-1.7h-4.6L10 3H7.7l2.5 7.3H6L4 8H2.3l1 4-1 4H4l2-2.3h4.2L7.7 21H10l5.2-7.3h4.6C21 13.7 22 13 22 12Z"/></svg>Flights</a>
+<a href="#screens"><svg width="26" height="26" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="9" rx="1.5"/><path d="M8 20h8"/></svg>Screens</a>
+<a href="#settings"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Settings</a></div></nav>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const view = $('#view'), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const name = s => s.toLowerCase().replace(/(^|[\s-])\w/g, c => c.toUpperCase());
+const icon = {
+  next: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>', back: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
+  plus: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', yes: '<svg width="22" height="22" viewBox="0 0 24 24" role="img" aria-label="Yes"><path d="m5 12.5 4.5 4.500L19 7.5"/></svg>',
+  plane: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12c0-1-1-1.7-2.2-1.700h-4.600L10 3H7.700l2.5 7.300H6L4 8H2.300l1 4-1 4H4l2-2.300h4.200L7.7 21H10l5.2-7.300h4.600C21 13.7 22 13 22 12Z"/></svg>',
+  lock: '<svg width="18" height="18" viewBox="0 0 24 24" role="img" aria-label="Has a password"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  bars: n => `<svg width="24" height="22" viewBox="0 0 24 22" role="img" aria-label="Signal ${n} of 3" style="stroke:none;fill:currentColor">${[0, 1, 2].map(i => `<rect x="${2 + i * 7}" y="${13 - i * 5}" width="5" height="${7 + i * 5}" rx="1" opacity="${i < n ? 1 : .25}"/>`).join('')}</svg>`,
+};
+let S = null, nets = null, joining = '', found = null, draft = {}, removed = '', removedTimer, shown = '', here = null;
+
+/* ---- the display ---- */
+async function api(path, form, raw) {
+  let r;
+  try { r = await fetch(path, form || raw ? {method: 'POST', body: raw || new URLSearchParams(form)} : undefined); }
+  catch { $('#lost').hidden = false; throw new Error('Can’t reach the display.'); }
+  $('#lost').hidden = true;
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || 'That didn’t work. Try again.');
+  return data;
+}
+const save = async (form, path = '/api/settings') => S = await api(path, form);
+const pixels = async url => { const r = await fetch(url); if (!r.ok) throw 0; return new Uint8Array(await r.arrayBuffer()); };
+function dots(canvas, rgb, w, h) {
+  const g = canvas.getContext('2d'), k = canvas.width / w;
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < w * h; i++) {
+    const r = rgb[i * 3], a = rgb[i * 3 + 1], b = rgb[i * 3 + 2];
+    if (r + a + b < 6) continue;
+    g.fillStyle = `rgb(${r},${a},${b})`; g.beginPath(); g.arc((i % w + .5) * k, ((i / w | 0) + .5) * k, k * .45, 0, 7); g.fill();
+  }
+}
+async function live() {
+  if (!document.hidden) try { dots($('#led'), await pixels('/frame'), 128, 32); } catch {}
+  setTimeout(live, 120);
+}
+const paint = () => {
+  $$('[data-logo]', view).forEach(c => pixels('/api/logo?code=' + c.dataset.logo).then(p => dots(c, p, 24, 24)).catch(() => {}));
+  $$('[data-prev]', view).forEach(c => pixels('/api/preview?' + c.dataset.prev).then(p => dots(c, p, 128, 32)).catch(() => {}));
+};
+
+/* ---- words ---- */
+const fmt = (t, zone, o) => new Intl.DateTimeFormat('en-US', {...o, timeZone: zone || undefined}).format(t * 1000);
+const clock = (t, zone) => fmt(t, zone, {hour: 'numeric', minute: '2-digit'}), day = (t, zone) => fmt(t, zone, {weekday: 'short', month: 'short', day: 'numeric'});
+const isoDay = t => { const d = new Date(t * 1000); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
+const plainDay = iso => day(Date.parse(iso + 'T12:00Z') / 1000, 'UTC');
+const span = m => m >= 60 ? `${m / 60 | 0}h ${String(m % 60).padStart(2, '0')}m` : `${m} min`;
+function status(f) {
+  const late = !f.scheduled ? '<small class="q">Estimated</small>' : f.lateMin > 5 ? `<small class="warn">${span(f.lateMin)} late</small>` : f.lateMin < -5 ? `<small class="good">${span(-f.lateMin)} early</small>` : '<small class="good">On time</small>';
+  if (f.waiting) return f.choose ? '<span class="warn">Choose</span>' : `${plainDay(f.date)}<small class="q">Waiting</small>`;
+  if (f.phase === 'CANCELLED') return '<span class="err">Cancelled</span>';
+  if (f.paused) return 'Paused';
+  if (f.over) return 'Finished';
+  if (f.phase === 'LANDED') return 'Landed<small class="q">' + clock(f.arr, f.destZone) + '</small>';
+  if (f.progress > 0) return span(f.minutesLeft) + (f.phase === 'DIVERTED' ? '<small class="err">Diverted</small>' : late);
+  if (!f.dep) return `${plainDay(f.date)}<small class="q">Before takeoff</small>`;
+  return clock(f.dep, f.originZone) + (isoDay(f.dep) === isoDay(S.clock) ? late : `<small class="q">${day(f.dep, f.originZone)}</small>`);
+}
+const mark = f => `<canvas class="mark" width="192" height="192" data-logo="${esc(f.flight.slice(0, 2))}" aria-hidden="true"></canvas>`;
+const routeLine = f => f.waiting ? '' : `<div class="route"><span class="code">${f.origin}</span><span class="track" style="--p:${(f.progress || 0) * 100}%">${icon.plane}</span><span class="code">${f.dest}</span></div>
+  <div class="ends"><span>${esc(f.originCity)}${f.dep ? ` <b>${clock(f.dep, f.originZone)}</b>` : ''}</span><span>${esc(f.destCity)}${f.arr ? ` <b>${clock(f.arr, f.destZone)}</b>` : ''}</span></div>`;
+const way = f => { const m = S.drives[f.dest] ?? f.drive; return m > 0 ? {m, exact: f.dest in S.drives} : null; };
+
+/* ---- pages: each returns [title, body, right side of the sign, where back goes] ---- */
+const P = {
+  flights() {
+    const rows = S.flights.map(f => `<li style="border:0"><a class="fl${f.over || f.paused || f.waiting ? ' dim' : ''}" href="#flight/${f.id}"><div class="a">${mark(f)}<span class="who">${esc(name(f.person))}<small>${esc(f.flight)}</small></span><span class="st">${status(f)}</span></div>${routeLine(f)}</a></li>`).join('');
+    return ['Flights', `${removed ? `<div class="note pair" role="status" style="align-items:center"><span>Removed ${removed}</span><button data-do="undo">Undo</button></div>` : ''}
+      ${rows ? `<ul class="lines">${rows}</ul>` : `<h2>Who’s flying next?</h2><p>Add their flight and the display follows them from an hour before takeoff until they land. Until then it shows planes passing over ${esc(S.home?.name.split(',')[0] || 'you')}.</p>`}
+      ${rows ? '' : '<a class="btn main" href="#add">Add a flight</a>'}`, rows ? `<a class="plus" href="#add" aria-label="Add a flight">${icon.plus}</a>` : ''];
+  },
+  flight(id) {
+    const f = S.flights.find(x => x.id === +id); if (!f) return P.flights();
+    const w = way(f), leave = f.arr - ((w?.m || 0) + S.extra) * 60, facts = [];
+    const fact = (k, v) => v && facts.push(`<div><dt>${k}</dt><dd>${v}</dd></div>`);
+    if (f.dep) fact('Leaves', clock(f.dep, f.originZone)); if (f.arr) fact(f.phase === 'LANDED' ? 'Landed' : 'Lands', clock(f.arr, f.destZone));
+    fact('Gate', esc(f.gate)); fact('Bags', esc(f.bags)); fact('Aircraft', esc(f.type)); fact('Tail number', esc(f.registration));
+    if (f.progress > 0 && f.progress < 1) { fact('Altitude', f.altitude.toLocaleString('en-US', {maximumSignificantDigits: 3}) + ' ft'); fact('Speed', f.speed + ' mph'); }
+    const head = f.waiting ? plainDay(f.date) : f.progress > 0 && f.progress < 1 ? span(f.minutesLeft) : f.phase === 'LANDED' || f.over ? 'Landed' : f.dep ? clock(f.dep, f.originZone) : 'Not in the air yet';
+    const sub = f.waiting ? '' : f.progress > 0 && f.progress < 1 ? `until ${esc(name(f.person))} lands in ${esc(f.destCity)}` : f.phase === 'LANDED' ? `in ${esc(f.destCity)}` : f.dep ? `leaves ${esc(f.originCity)}, ${day(f.dep, f.originZone)}` : `Tracking starts when ${esc(f.flight)} takes off on ${plainDay(f.date)}.`;
+    return [`${esc(name(f.person))}, ${esc(f.flight)}`, `
+      ${f.alert ? `<div class="note"><p><b>${f.phase === 'CANCELLED' ? 'This flight was cancelled.' : `Diverted. Now going to ${esc(f.destCity)}.`}</b></p><p>The display shows only this until you clear it.</p><button data-do="dismiss" data-id="${f.id}">Clear from display</button></div>` : ''}
+      <p class="big">${head}</p><p class="q" style="font-size:17px">${sub}</p>
+      ${f.choose ? `<div class="note"><p>${esc(f.flight)} is more than one flight that day. Remove this and add it again to choose the right one.</p></div>` : f.waiting ? `<div class="note"><p>Airlines publish details about two days ahead. The display fills them in by itself.</p></div>` : `${routeLine(f)}
+      <div class="prev" style="margin-top:var(--s5)"><canvas width="1024" height="256" data-prev="screen=1&flight=${f.id}" role="img" aria-label="Map of the route"></canvas></div>
+      <dl class="facts">${facts.join('')}</dl>
+      ${f.over ? '' : `<h2>Picking ${esc(name(f.person))} up?</h2><label class="sw"><span>Tell me when to leave${w ? `<small>${w.exact ? '' : 'About '}${w.m} min drive to ${f.dest}, plus ${S.extra} min to spare</small>` : `<small>${S.home ? `${esc(f.destCity)} is too far to drive` : 'Set your location first'}</small>`}</span><input type="checkbox" role="switch" data-do="pickup" data-id="${f.id}"${f.pickup && w ? ' checked' : ''}${w ? '' : ' disabled'}></label>
+      ${f.pickup && w && f.arr && f.phase !== 'LANDED' ? `<div class="note"><p>Leave at <b>${clock(leave)}</b>. The display counts down to it near the end of the flight.</p></div>` : ''}`}`}
+      <div class="row" style="margin-top:var(--s6)">${f.over ? '' : `<button data-do="pause" data-id="${f.id}" data-v="${f.paused ? 0 : 1}">${f.paused ? 'Resume tracking' : 'Pause tracking'}</button>`}<button class="err" data-do="remove" data-id="${f.id}" data-who="${esc(name(f.person))}’s ${esc(f.flight)}">Remove</button></div>`, '', '#flights'];
+  },
+  add() {
+    const today = isoDay(S.clock), tomorrow = isoDay(S.clock + 86400), d = draft.date || today, other = d !== today && d !== tomorrow;
+    return ['Add a flight', `<form id="find" novalidate>
+      <label class="t" for="num">Flight number</label><input id="num" class="num" placeholder="UA2834" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="findMsg" value="${esc(draft.num || '')}">
+      <fieldset><legend>Who’s on it?</legend>${S.people.length ? `<div class="row" id="people" style="margin-bottom:var(--s2)">${S.people.map(p => `<button type="button" data-person="${esc(p)}" aria-pressed="${draft.person === p}">${esc(name(p))}</button>`).join('')}</div>` : ''}<input id="who" maxlength="12" aria-label="Name" placeholder="${S.people.length ? 'Someone else' : 'Name'}" autocomplete="off" autocapitalize="words" value="${esc(S.people.includes(draft.person) ? '' : name(draft.person || ''))}"></fieldset>
+      <fieldset><legend>When does it leave?</legend><div class="seg" id="days"><button type="button" data-day="${today}" aria-pressed="${d === today}">Today</button><button type="button" data-day="${tomorrow}" aria-pressed="${d === tomorrow}">Tomorrow</button><button type="button" data-day="" aria-pressed="${other}">Later</button></div>
+      <input id="date" type="date" aria-label="Departure date" value="${d}" min="${isoDay(S.clock - 86400)}"${other ? '' : ' hidden'} style="margin-top:var(--s2)"></fieldset>
+      <p class="help err" id="findMsg" role="status"></p><button class="main" style="margin-top:var(--s2)">Find flight</button></form>`, '', '#flights'];
+  },
+  confirm() {
+    if (!found) return P.add();
+    const m = found.matches, who = esc(name(draft.person));
+    const one = f => `<div class="a" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--s3);align-items:center">${mark(f)}<span class="who">${esc(f.flight)}<small>${esc(f.type || plainDay(found.date))}</small></span><span class="st">${f.dep ? day(f.dep, f.originZone) : ''}</span></div>${routeLine({...f, progress: 0})}`;
+    const pick = f => { const w = f && way(f); return w ? `<h2>Picking ${who} up?</h2><label class="sw"><span>Tell me when to leave<small>${f.dest in S.drives ? '' : 'About '}${w.m} min drive from ${esc(S.home.name.split(',')[0])}</small></span><input type="checkbox" role="switch" id="pick"${draft.pick ? ' checked' : ''}></label>` : ''; };
+    if (!m.length) return ['Not published yet', `<p style="margin-top:var(--s5)">Airlines post details about two days ahead. Save ${esc(found.flight)} now, and the display fills in the rest by itself.</p><p class="help err" id="addMsg" role="status"></p><button class="main" data-do="track">Save for ${plainDay(found.date)}</button>`, '', '#add'];
+    const at = m[draft.at || 0];
+    return [m.length > 1 ? 'Which one?' : 'Is this it?', `${m.length > 1 ? m.map((f, i) => `<label class="pick"><input type="radio" name="match" value="${i}"${i === (draft.at || 0) ? ' checked' : ''}><div>${one(f)}</div></label>`).join('') : `<div style="padding-top:var(--s5)">${one(at)}</div>`}
+      ${at.dep ? '' : `<div class="note"><p>This route comes from a free list that is sometimes wrong. The display checks it once the plane is in the air. <a href="#data">Add a FlightAware key</a> for exact times and gates.</p></div>`}
+      ${pick(at)}<p class="help err" id="addMsg" role="status"></p><button class="main" data-do="track" style="margin-top:0">Track ${who}’s flight</button><a class="btn plain" style="width:100%;margin-top:var(--s2)" href="#add">Not this one</a>`, '', '#add'];
+  },
+  screens() {
+    const about = ['Route, progress and time left', 'Which state or country they’re over', 'What they’re flying in', 'Altitude and speed, once in the air', 'When to leave for the airport', 'Up to three people at once', 'Planes near you when nobody’s flying'];
+    return ['Screens', `<div class="pair"><label class="t" for="bright">Brightness</label><output id="brightN">${S.brightness}%</output></div><input id="bright" type="range" min="5" max="100" step="5" value="${S.brightness}" data-set="brightness" data-unit="%">
+      <div class="pair"><label class="t" style="margin-top:var(--s3)" for="slide">Time on each screen</label><output id="slideN">${S.slide} sec</output></div><input id="slide" type="range" min="5" max="60" step="5" value="${S.slide}" data-set="slide" data-unit=" sec">
+      <label class="sw"><span>Dim at night</span><input type="checkbox" role="switch" data-set="night"${S.night ? ' checked' : ''}></label>
+      <div id="nightBox"${S.night ? '' : ' hidden'}><div class="row" style="flex-wrap:nowrap">${hour('nightFrom')}<span>to</span>${hour('nightTo')}</div><div class="pair"><label class="t" for="nb">Night brightness</label><output id="nbN">${S.nightBrightness ? S.nightBrightness + '%' : 'Off'}</output></div><input id="nb" type="range" min="0" max="50" step="5" value="${S.nightBrightness}" data-set="nightBrightness" data-unit="%"></div>
+      <h2>What it can show</h2><ul class="lines screens">${S.screens.map((s, i) => `<li class="${s.on ? '' : 'off'}"><label class="sw"><span>${s.name}<small>${about[i]}</small></span><input type="checkbox" role="switch" data-screen="${i}"${s.on ? ' checked' : ''}></label><div class="prev"><canvas width="1024" height="256" data-prev="screen=${i}" role="img" aria-label="${s.name} screen"></canvas></div></li>`).join('')}</ul>`];
+  },
+  settings() {
+    const go = (h, t, s) => `<li><a class="go" href="#${h}"><span>${t}<small>${s}</small></span>${icon.next}</a></li>`;
+    return ['Settings', `<ul class="lines">${go('place', 'Location', S.home ? esc(S.home.name) : 'Not set')}${go('logos', 'Airline logos', S.logos.length ? S.logos.map(l => l.code).join(', ') : 'Found automatically')}${go('data', 'Flight data', S.hasKey ? 'FlightAware key added' : 'Free live data')}${go('wifi', 'Wi-Fi', esc(S.wifi))}</ul>
+      <p class="q" style="margin-top:var(--s5)">This page is at ${esc(S.address)} whenever your phone is on ${esc(S.wifi)}. Place names and drive times use © OpenStreetMap contributors and OSRM. Live planes come from adsb.fi.</p>`];
+  },
+  place() {
+    const first = S.setup !== 'done', gps = isSecureContext && navigator.geolocation || S.locateUrl;
+    return [first ? 'Where’s the display?' : 'Location', `${here ? `<div class="note"><p><b>${esc(here.name)}</b></p><p>Is this where the display is?</p><button class="main" style="margin-top:0" data-do="here">Use this place</button></div>` : ''}
+      <p style="margin-top:var(--s5)">${S.home ? `Set to <b>${esc(S.home.name)}</b>.` : 'So it can find planes overhead and tell you when to leave for the airport.'}</p>
+      ${gps ? `<button class="main" style="margin-top:var(--s2)" data-do="gps"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 11 16-7-7 16-2-7Z"/></svg>Use my location</button>` : ''}
+      <form id="search"><label class="t" for="q">${gps ? 'Or search' : 'Address, city or ZIP code'}</label><div class="row" style="flex-wrap:nowrap"><input id="q" autocomplete="street-address" placeholder="${gps ? 'Address, city or ZIP code' : ''}"><button style="min-height:52px">Search</button></div><p class="help" id="placeMsg" role="status"></p><ul class="lines" id="places"></ul></form>
+      ${first ? '' : `<h2>Getting to the airport</h2><p class="q">Drive times are worked out from here. They don’t know about traffic, so leave some room.</p><div class="pair"><label class="t" style="margin-top:0" for="ex">Minutes to spare</label><output id="exN">${S.extra} min</output></div><input id="ex" type="range" min="0" max="60" step="5" value="${S.extra}" data-set="extra" data-unit=" min">`}
+      <p class="q" style="margin-top:var(--s5)">Place names © OpenStreetMap contributors.</p>`, first ? '<span>2 of 2</span>' : '', first ? '' : '#settings'];
+  },
+  logos() {
+    return ['Airline logos', `<p style="margin-top:var(--s5)">Logos appear by themselves when you add a flight. Tap one to use your own picture.</p>
+      <div class="logos">${S.logos.map(l => `<button data-do="logo" data-code="${l.code}"><canvas class="mark" width="240" height="240" data-logo="${l.code}" role="img" aria-label="${l.code} logo"></canvas><span>${l.code}</span></button>`).join('')}</div>
+      <div id="logoEdit" hidden><h2 id="logoTitle"></h2><div class="edit"><canvas class="mark" id="logoPrev" width="240" height="240" role="img" aria-label="Logo as it will look"></canvas><div><label class="btn file">Choose picture<input type="file" id="logoFile" accept="image/*"></label><label class="t" for="logoZoom">Size</label><input id="logoZoom" type="range" min="50" max="200" value="100" disabled></div></div><p class="help" id="logoMsg" role="status">Simple shapes read best.</p><button class="main" data-do="savelogo" id="logoSave" disabled>Save logo</button><button class="plain" data-do="unlogo" id="logoReset" style="width:100%">Go back to the automatic one</button></div>`, '', '#settings'];
+  },
+  data() {
+    const rows = [['Live map, altitude and speed', 1], ['Time left, estimated', 1], ['Departure times', 0], ['Delays and cancellations', 0], ['Gates and bags', 0]];
+    return ['Flight data', `<p style="margin-top:var(--s5)">Skysill works without an account. A FlightAware key adds what only the airlines know.</p>
+      <table><tr><th></th><th>No key</th><th>With key</th></tr>${rows.map(([t, free]) => `<tr><td>${t}</td><td>${free ? icon.yes : 'No'}</td><td>${icon.yes}</td></tr>`).join('')}</table>
+      <form id="key"><label class="t" for="k">${S.hasKey ? 'Replace your key' : 'FlightAware key'}</label><input id="k" type="password" autocomplete="off"><p class="help" id="keyMsg" role="status">Personal keys include $5 of lookups a month, enough for about 17 long trips. Get one at flightaware.com/aeroapi.</p><button class="main">Save key</button></form>
+      ${S.hasKey ? '<button class="plain" data-do="unkey" style="width:100%;margin-top:var(--s2)">Remove the key</button>' : ''}`, '', '#settings'];
+  },
+  wifi() {
+    const first = S.setup !== 'done';
+    if (S.setup === 'connecting') return ['Connecting', `<div class="spin" aria-hidden="true"></div><p style="text-align:center" role="status">Joining ${esc(S.wifi)}. This takes a few seconds.</p>`, '<span>1 of 2</span>'];
+    const list = nets ? nets.map(n => `<li><button class="go" type="button" data-net="${esc(n.name)}" data-locked="${n.locked ? 1 : ''}" aria-expanded="${joining === n.name}"><span>${esc(n.name)}</span><span class="row">${n.locked ? icon.lock : ''}${icon.bars(n.bars)}</span></button>${joining === n.name ? passForm(n) : ''}</li>`).join('') : '<li><p class="q" style="padding:var(--s4) 0;margin:0">Looking for networks</p></li>';
+    return [first ? 'Choose your Wi-Fi' : 'Wi-Fi', `${first ? '' : `<p style="margin-top:var(--s5)">Connected to <b>${esc(S.wifi)}</b>. Pick another network to move the display.</p>`}<ul class="lines">${list}</ul><p class="q" style="margin-top:var(--s4)">Don’t see yours? Skysill uses 2.4 GHz Wi-Fi, so 5 GHz networks aren’t listed.</p><button class="plain" data-do="rescan">Look again</button>`, first ? '<span>1 of 2</span>' : '', first ? '' : '#settings'];
+  },
+  connected() {
+    return ['You’re online', `<p style="margin-top:var(--s5)">The display has joined <b>${esc(S.wifi)}</b>. Your phone is still on the setup network, so there’s one hop left.</p><ol><li><span>Your phone goes back to <b>${esc(S.wifi)}</b>. Most do this by themselves.</span></li><li><span>Scan the new code on the display, or open <b>${esc(S.address)}</b>.</span></li></ol><a class="btn main" href="#place">Open ${esc(S.address)}</a>`, '<span>1 of 2</span>'];
+  },
+};
+const passForm = n => `<form id="join" style="padding-bottom:var(--s4)">${n.locked ? `<label class="t" style="margin-top:0" for="pass">Password for ${esc(n.name)}</label><input id="pass" type="password" autocomplete="off"${S.wifiFailed ? ' aria-invalid="true"' : ''}><label class="sw" style="font-weight:400"><span>Show password</span><input type="checkbox" role="switch" id="showPass"></label>` : ''}<p class="help err" id="joinMsg" role="status">${S.wifiFailed ? 'That password didn’t work. Check it and try again.' : ''}</p><button class="main" style="margin-top:0">Connect</button></form>`;
+const hour = key => `<select data-set="${key}" aria-label="${key === 'nightFrom' ? 'Dim from' : 'Dim until'}">${Array.from({length: 24}, (_, h) => `<option value="${h}"${S[key] === h ? ' selected' : ''}>${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}</option>`).join('')}</select>`;
+
+function render(force) {
+  if (!S) return;
+  const [want, arg] = location.hash.slice(1).split('/');
+  let page = P[want] ? want : 'flights';
+  if (S.setup === 'wifi' || S.setup === 'connecting') page = 'wifi';
+  if (S.setup === 'connected') page = want === 'place' ? 'place' : 'connected';
+  if (S.setup === 'done' && page === 'connected') page = 'flights';
+  if (page === 'wifi' && !nets) scan();
+  if (page === 'wifi' && S.wifiFailed && !joining) joining = S.wifi;
+  $('#nav').hidden = S.setup !== 'done';
+  const tab = {flight: 'flights', add: 'flights', confirm: 'flights', place: 'settings', logos: 'settings', data: 'settings', wifi: 'settings'}[page] || page;
+  $$('#nav a').forEach(a => a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const [title, body, side = '', back = ''] = P[page](arg), whole = title + body;
+  if (whole === shown && !force) return;
+  if (!force && !['flights', 'flight', 'confirm'].includes(page)) return;  // don't disturb a form being filled in
+  $('#sign').innerHTML = `${back ? `<a class="back" href="${back}" aria-label="Back">${icon.back}</a>` : ''}<h1>${title}</h1>${side}`;
+  const at = document.activeElement, key = at?.dataset?.do && `[data-do="${at.dataset.do}"]${at.dataset.id ? `[data-id="${at.dataset.id}"]` : ''}` || at?.id && view.contains(at) && '#' + at.id;
+  view.innerHTML = body; shown = whole;
+  if (key) $(key, view)?.focus({preventScroll: true});
+  paint();
+}
+const say = (id, text, bad) => { const el = $(id); if (el) { el.textContent = text; el.classList.toggle('err', !!bad); } };
+const go = hash => { if (location.hash === hash) render(true); else location.hash = hash; };
+async function scan() { nets = null; try { nets = await (await fetch('/api/networks')).json(); } catch { nets = []; } render(true); }
+
+/* ---- location ---- */
+const round = n => (+n).toFixed(3);  // about 100 m: enough for this, and no more than that leaves the phone
+async function nameOf(lat, lon) {
+  try { const a = (await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&lat=${lat}&lon=${lon}`)).json()).address; return [a.city || a.town || a.village || a.suburb || a.county, a.state].filter(Boolean).join(', ') || 'Your location'; } catch { return 'Your location'; }
+}
+async function setPlace(p) {
+  const first = S.setup !== 'done'; here = null;
+  await save({home: p.name, lat: p.lat, lon: p.lon, utcOffset: -new Date().getTimezoneOffset()});
+  go(first ? '#flights' : '#place');
+}
+function gps() {
+  if (!(isSecureContext && navigator.geolocation)) { location.href = `${S.locateUrl}#back=${encodeURIComponent(location.origin)}`; return; }
+  return new Promise((ok, fail) => navigator.geolocation.getCurrentPosition(ok, e => fail(new Error(e.code === 1 ? 'Location is blocked for this page. Allow it in your browser’s settings, or search instead.' : 'Your phone couldn’t find its location. Try again, or search instead.')), {timeout: 15000, maximumAge: 600000}))
+    .then(async p => { const lat = round(p.coords.latitude), lon = round(p.coords.longitude); return setPlace({name: await nameOf(lat, lon), lat, lon}); });
+}
+async function handedBack() {
+  const m = location.hash.match(/^#here=(-?[\d.]+),(-?[\d.]+)$/); if (!m) return;
+  history.replaceState(null, '', '#place');
+  here = {name: await nameOf(m[1], m[2]), lat: m[1], lon: m[2]}; render(true);
+}
+
+/* ---- logos: resized here, so the display only stores 24 by 24 pixels ---- */
+let art = null, ink = null, logoCode = '';
+function drawLogo() {
+  const n = 24, make = (w, h) => Object.assign(document.createElement('canvas'), {width: w, height: h}), c = make(n, n), g = c.getContext('2d', {willReadFrequently: true});
+  g.fillStyle = 'black'; g.fillRect(0, 0, n, n);
+  const k = Math.min(n / art.width, n / art.height) * $('#logoZoom').value / 100, w = art.width * k, h = art.height * k;
+  let src = art;
+  while (src.width > w * 2 && src.width > 2) { const t = make(Math.max(1, src.width >> 1), Math.max(1, src.height >> 1)); t.getContext('2d').drawImage(src, 0, 0, t.width, t.height); src = t; }
+  g.imageSmoothingQuality = 'high'; g.drawImage(src, (n - w) / 2, (n - h) / 2, w, h);
+  const d = g.getImageData(0, 0, n, n).data; ink = new Uint8Array(n * n * 3);
+  for (let i = 0; i < n * n; i++) ink.set(d.subarray(i * 4, i * 4 + 3), i * 3);
+  dots($('#logoPrev'), ink, n, n);
+}
+function openLogo(file) {
+  const img = new Image(), url = URL.createObjectURL(file), bad = t => say('#logoMsg', t, true);
+  img.onload = () => {
+    const s = Math.min(1, 600 / Math.max(img.naturalWidth || 400, img.naturalHeight || 400)), w = Math.max(1, Math.round((img.naturalWidth || 400) * s)), h = Math.max(1, Math.round((img.naturalHeight || 400) * s));
+    const c = Object.assign(document.createElement('canvas'), {width: w, height: h}), g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+    const d = g.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 16) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x1 < 0) return bad('That picture is completely transparent.');
+    art = Object.assign(document.createElement('canvas'), {width: x1 - x0 + 1, height: y1 - y0 + 1}); art.getContext('2d').drawImage(c, -x0, -y0);
+    $('#logoZoom').disabled = $('#logoSave').disabled = false; $('#logoZoom').value = 100; say('#logoMsg', 'Simple shapes read best.'); drawLogo();
+  };
+  img.onerror = () => bad('This browser can’t open that file. Try a PNG or JPEG.');
+  img.src = url;
+}
+
+/* ---- events ---- */
+const person = () => ($('#who').value.trim() || $('#people [aria-pressed=true]')?.dataset.person || '').toUpperCase();
+view.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const press = (box, on) => $$(`${box} button`).forEach(x => x.setAttribute('aria-pressed', x === on));
+  if (b.dataset.person !== undefined) { press('#people', b); $('#who').value = ''; return; }
+  if (b.dataset.day !== undefined) { press('#days', b); $('#date').hidden = !!b.dataset.day; if (b.dataset.day) $('#date').value = b.dataset.day; else $('#date').focus(); return; }
+  if (b.dataset.net !== undefined) { joining = joining === b.dataset.net ? '' : b.dataset.net; S.wifiFailed = false; render(true); $('#pass')?.focus(); return; }
+  if (b.dataset.lat) { b.disabled = true; try { await setPlace({name: b.dataset.name, lat: b.dataset.lat, lon: b.dataset.lon}); } catch (err) { say('#placeMsg', err.message, true); } return; }
+  const what = b.dataset.do, id = b.dataset.id; if (!what) return;
+  b.disabled = true;
+  try {
+    if (what === 'pause') await save({id, paused: b.dataset.v}, '/api/flight');
+    if (what === 'dismiss') await save({id, dismissed: 1}, '/api/flight');
+    if (what === 'remove') { await save({id, remove: 1}, '/api/flight'); removed = b.dataset.who; clearTimeout(removedTimer); removedTimer = setTimeout(() => { removed = ''; render(); }, 10000); return go('#flights'); }
+    if (what === 'undo') { await save({x: 1}, '/api/undo'); removed = ''; }
+    if (what === 'gps') { say('#placeMsg', 'Finding you'); await gps(); return; }
+    if (what === 'here') return await setPlace(here);
+    if (what === 'rescan') return await scan();
+    if (what === 'unkey') await save({key: ''});
+    if (what === 'logo') { logoCode = b.dataset.code; b.disabled = false; const own = S.logos.find(l => l.code === logoCode)?.own; $('#logoEdit').hidden = false; $('#logoTitle').textContent = `${logoCode} logo`; $('#logoReset').hidden = !own; $('#logoSave').disabled = $('#logoZoom').disabled = true; pixels('/api/logo?code=' + logoCode).then(p => dots($('#logoPrev'), p, 24, 24)); $('#logoEdit').scrollIntoView({block: 'center'}); return; }
+    if (what === 'unlogo') S = await api(`/api/logo?code=${logoCode}&remove=1`, {x: 1});
+    if (what === 'savelogo') S = await api('/api/logo?code=' + encodeURIComponent(logoCode), null, new Blob([ink]));
+    if (what === 'track') {
+      await save({person: draft.person, flight: found.flight, date: found.date, key: found.matches[draft.at || 0]?.key || '', pickup: draft.pick ? 1 : 0}, '/api/flights');
+      draft = {}; found = null; return go('#flights');
+    }
+    render(true);
+  } catch (err) { b.disabled = false; say({track: '#addMsg', savelogo: '#logoMsg', gps: '#placeMsg', here: '#placeMsg'}[what] || '#keyMsg', err.message, true); }
+});
+view.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, btn = $('button:not([type=button])', f); btn.disabled = true;
+  try {
+    if (f.id === 'find') {
+      draft = {num: $('#num').value.trim(), person: person(), date: $('#date').value}; $('#num').removeAttribute('aria-invalid');
+      if (!draft.num) { $('#num').focus(); throw new Error('Enter the flight number.'); }
+      if (!draft.person) { $('#who').focus(); throw new Error('Add who’s flying.'); }
+      try { found = {...await api(`/api/lookup?${new URLSearchParams({flight: draft.num, date: draft.date})}`), date: draft.date}; } catch (err) { $('#num').setAttribute('aria-invalid', 'true'); throw err; }
+      return go('#confirm');
+    }
+    if (f.id === 'key') { if (!$('#k').value.trim()) throw new Error('Paste the key first.'); await save({key: $('#k').value}); render(true); }
+    if (f.id === 'join') { const n = nets.find(x => x.name === joining); if (n.locked && $('#pass').value.length < 5) throw new Error('Enter the Wi-Fi password.'); await save({ssid: joining, password: $('#pass')?.value || ''}, '/api/wifi'); joining = ''; render(true); }
+    if (f.id === 'search') {
+      const q = $('#q').value.trim(); if (!q) throw new Error('Type an address, city or ZIP code.');
+      // ZIP codes repeat around the world, so look in the phone's own country first.
+      const ask = async more => (await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams({q, format: 'jsonv2', limit: 4, addressdetails: 1, ...more})}`)).json(), land = (navigator.language.split('-')[1] || '').toLowerCase();
+      let r; try { r = /^[a-z]{2}$/.test(land) ? await ask({countrycodes: land}) : []; if (!r.length) r = await ask(); } catch { throw new Error('Couldn’t search. Check that your phone is online.'); }
+      if (!r.length) throw new Error(`Nothing found for “${q}”. Try a nearby city.`);
+      say('#placeMsg', '');
+      $('#places').innerHTML = r.map(p => { const a = p.address || {}, town = a.city || a.town || a.village || a.hamlet || a.county, short = [town, a.state || a.country].filter(Boolean).join(', ') || p.display_name; return `<li><button type="button" class="go" data-name="${esc(short)}" data-lat="${round(p.lat)}" data-lon="${round(p.lon)}"><span>${esc(short)}<small>${esc(p.display_name)}</small></span>${icon.next}</button></li>`; }).join('');
+    }
+  } catch (err) { say({find: '#findMsg', key: '#keyMsg', join: '#joinMsg', search: '#placeMsg'}[f.id], err.message, true); }
+  if (btn.isConnected) btn.disabled = false;
+});
+view.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'who') $$('#people button').forEach(x => x.setAttribute('aria-pressed', 'false'));
+  if (t.id === 'logoZoom' && art) drawLogo();
+  if (t.type === 'range' && t.dataset.set) { $(`#${t.id}N`).textContent = t.dataset.set === 'nightBrightness' && t.value === '0' ? 'Off' : t.value + t.dataset.unit; clearTimeout(t.wait); t.wait = setTimeout(() => save({[t.dataset.set]: t.value}).catch(() => {}), 80); }
+});
+view.addEventListener('change', async e => {
+  const t = e.target;
+  try {
+    if (t.id === 'logoFile' && t.files[0]) openLogo(t.files[0]);
+    else if (t.id === 'showPass') $('#pass').type = t.checked ? 'text' : 'password';
+    else if (t.id === 'pick') draft.pick = t.checked;
+    else if (t.name === 'match') { draft.at = +t.value; render(true); }
+    else if (t.dataset.screen) { await save({screen: t.dataset.screen, on: t.checked ? 1 : 0}); t.closest('li').classList.toggle('off', !t.checked); }
+    else if (t.dataset.do === 'pickup') { await save({id: t.dataset.id, pickup: t.checked ? 1 : 0}, '/api/flight'); render(true); }
+    else if (t.dataset.set && t.type !== 'range') { await save({[t.dataset.set]: t.type === 'checkbox' ? (t.checked ? 1 : 0) : t.value, utcOffset: -new Date().getTimezoneOffset()}); if (t.dataset.set === 'night') $('#nightBox').hidden = !t.checked; }
+  } catch { if (t.type === 'checkbox') t.checked = !t.checked; }
+});
+addEventListener('hashchange', () => { handedBack(); art = null; render(true); scrollTo(0, 0); });
+async function poll() {
+  const stage = S && S.setup + S.wifiFailed, logos = S && JSON.stringify(S.logos);
+  try {
+    S = await api('/api/state');
+    render(stage !== S.setup + S.wifiFailed);
+    if (logos !== JSON.stringify(S.logos)) location.hash === '#logos' && $('#logoEdit')?.hidden ? render(true) : paint();
+  } catch {}
+  setTimeout(poll, S?.setup === 'connecting' ? 700 : 2000);
+}
+handedBack(); poll(); live();
+</script></body></html>

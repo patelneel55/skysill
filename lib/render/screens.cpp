@@ -1,0 +1,321 @@
+#include "screens.h"
+
+#include <algorithm>
+
+#include "../third_party/qrcodegen.hpp"
+#include "tail.gen.h"
+
+namespace {
+constexpr Rgb kWhite = 0xffffff, kBlue = 0x6db7ff, kGreen = 0x3ee07f, kAmber = 0xffb020, kGrey = 0x8a93a8;
+constexpr Rgb kBlack = 0x000000, kRadarRing = 0x1f5a3c;
+constexpr double kTurn = 6.283;
+
+enum class Heading { Right, Left, Up, Down };
+
+void planeIcon(Canvas& c, int x, int y, Heading to = Heading::Right) {
+  static const char* const rows[] = {"..##...", "#..##..", "#######", "#..##..", "..##..."};
+  for (int j = 0; j < 5; j++)
+    for (int i = 0; i < 7; i++) {
+      if (rows[j][i] != '#') continue;
+      const int ahead = i - 3, side = j - 2;
+      switch (to) {
+        case Heading::Right: c.px(x + ahead, y + side, kWhite); break;
+        case Heading::Left: c.px(x - ahead, y + side, kWhite); break;
+        case Heading::Up: c.px(x + side, y - ahead, kWhite); break;
+        case Heading::Down: c.px(x + side, y + ahead, kWhite); break;
+      }
+    }
+}
+
+void progressLine(Canvas& c, int from, int to, int y, double progress) {
+  const int x = roundHalfUp(from + (to - from) * progress);
+  for (int i = from; i <= to; i++)
+    if (i <= x || i % 3 == 0) c.px(i, y, i <= x ? kAmber : kGrey);
+  c.rect(x - 4, y - 2, 9, 5, kBlack);
+  planeIcon(c, x, y);
+}
+
+// The airline's logo if the user added one, otherwise a tail in its color.
+void airlineMark(Canvas& c, int x, int y, const FlightView& v) {
+  if (v.logo) {
+    for (int i = 0; i < 24 * 24; i++) {
+      const uint8_t* p = &(*v.logo)[i * 3];
+      c.px(x + i % 24, y + i / 24, Rgb(p[0] << 16 | p[1] << 8 | p[2]));
+    }
+    return;
+  }
+  const Rgb tint = v.tailColor;
+  for (int i = 0; i < 24 * 24; i++) {
+    const int m = taildata::kMask[i];
+    const uint8_t* o = &taildata::kOverlay[i * 3];
+    const auto mix = [&](int channel, int base) { return std::min(255, (channel * m + 127) / 255 + base); };
+    c.px(x + i % 24, y + i / 24, Rgb(mix(tint.r, o[0]) << 16 | mix(tint.g, o[1]) << 8 | mix(tint.b, o[2])));
+  }
+}
+
+// Times are dimmed when the data behind them is old.
+Rgb timeColor(const FlightView& v) {
+  if (v.stale) return kGrey;
+  return v.late && !v.landed() ? kAmber : kGreen;
+}
+
+// Even-odd fill, sampled at pixel centers.
+void polygon(Canvas& c, std::initializer_list<MapPoint> shape, double scale, int ox, int oy, Rgb color) {
+  std::vector<MapPoint> p(shape);
+  double top = 1e9, bottom = -1e9;
+  for (auto& q : p) {
+    q = {q.x * scale, q.y * scale};
+    top = std::min(top, q.y);
+    bottom = std::max(bottom, q.y);
+  }
+  std::vector<double> hits;
+  for (int y = static_cast<int>(std::floor(top)); y <= bottom; y++) {
+    const double mid = y + .5;
+    hits.clear();
+    for (size_t i = 0; i < p.size(); i++) {
+      const MapPoint &a = p[i], &b = p[(i + 1) % p.size()];
+      if ((a.y <= mid) != (b.y <= mid)) hits.push_back(a.x + (mid - a.y) * (b.x - a.x) / (b.y - a.y));
+    }
+    std::sort(hits.begin(), hits.end());
+    for (size_t i = 0; i + 1 < hits.size(); i += 2) {
+      const int l = roundHalfUp(hits[i]), r = roundHalfUp(hits[i + 1]);
+      c.rect(ox + l, oy + y, std::max(1, r - l), 1, color);
+    }
+  }
+}
+
+// Fills the region around a point. Regions that leak across most of the map,
+// where the outline has a gap, are left unfilled.
+void fillRegion(Canvas& c, const RouteMap& map, MapPoint seed, Rgb color) {
+  constexpr size_t kLeak = 700;
+  std::vector<bool> seen(Canvas::W * Canvas::H);
+  std::vector<int> queue, region;
+  queue.push_back(roundHalfUp(seed.y) * Canvas::W + roundHalfUp(seed.x));
+  while (!queue.empty()) {
+    const int n = queue.back();
+    queue.pop_back();
+    if (n < 0 || n >= Canvas::W * Canvas::H || seen[n] || map.border(n % Canvas::W, n / Canvas::W)) continue;
+    seen[n] = true;
+    region.push_back(n);
+    if (region.size() > kLeak) return;
+    if (n % Canvas::W) queue.push_back(n - 1);
+    if (n % Canvas::W < Canvas::W - 1) queue.push_back(n + 1);
+    queue.push_back(n - Canvas::W);
+    queue.push_back(n + Canvas::W);
+  }
+  for (const int n : region) c.px(n % Canvas::W, n / Canvas::W, color);
+}
+
+const char* compass(double bearing) {
+  static const char* const names[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+  return names[(roundHalfUp(bearing / 45) % 8 + 8) % 8];
+}
+
+// "1H34", or minutes with the given unit
+std::string compact(int m, const char* unit) {
+  if (m < 60) return std::to_string(m) + unit;
+  const std::string mm = std::to_string(m % 60);
+  return std::to_string(m / 60) + "H" + (mm.size() < 2 ? "0" : "") + mm;
+}
+}  // namespace
+
+void drawFlight(Canvas& c, const FlightView& v, double t) {
+  airlineMark(c, 0, 4, v);
+  c.text(kSmall, v.flightNo, 28, 0, kWhite);
+  c.text(kSmall, v.person, 128, 0, kAmber, Align::Right);
+  c.text(kMedium, v.origin, 28, 8, kWhite);
+  c.text(kMedium, v.dest, 128, 8, kWhite, Align::Right);
+  progressLine(c, 52, 102, 14, v.progress);
+  c.text(kSmall, v.headline, 28, 24, timeColor(v));
+  if (!v.details.empty())
+    c.text(kSmall, v.details[static_cast<size_t>(t / 2.5) % v.details.size()], 128, 24, kBlue, Align::Right);
+  if (v.landed()) {
+    const double r = std::fmod(t, 2) * 22;
+    for (int i = 0; i < 44; i++) {
+      const double a = i / 44.0 * kTurn, x = 102 + std::cos(a) * r, y = 14 + std::sin(a) * r;
+      if (y >= 8 && y < 21 && x > 47 && x < 109) c.px(x, y, kGreen);
+    }
+  }
+}
+
+void drawEveryone(Canvas& c, const FlightView* people, int count) {
+  for (int i = 0; i < count; i++) {
+    const FlightView& v = people[i];
+    const int y = i * 11 + 1 + (3 - count) * 5;
+    c.text(kSmall, v.person.substr(0, 5), 0, y, kAmber);
+    c.text(kSmall, v.origin, 29, y, kWhite);
+    progressLine(c, 47, 79, y + 3, v.progress);
+    c.text(kSmall, v.dest, 84, y, kWhite);
+    c.text(kSmall, v.shortStatus, 128, y, timeColor(v), Align::Right);
+  }
+}
+
+void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, double radiusMi, double t) {
+  constexpr double cx = 15, cy = 15.5, R = 15;
+  for (int k = 0; k < 96; k++) {
+    const double a = k / 96.0 * kTurn;
+    c.px(cx + std::cos(a) * R, cy + std::sin(a) * R, kRadarRing);
+  }
+  const double sweep = std::fmod(t * 1.3, kTurn);
+  for (int j = 0; j < 18; j++) {
+    const double a = sweep - j * .045, dx = std::cos(a), dy = std::sin(a);
+    for (int q = 1; q < R; q++) c.blend(roundHalfUp(cx + dx * q), roundHalfUp(cy + dy * q), kGreen, .45 * (1 - j / 18.0));
+  }
+  if (planes.empty()) {
+    c.text(kMedium, "ALL QUIET", 36, 3, kWhite);
+    c.text(kSmall, "NO PLANES NEARBY", 36, 19, kGrey);
+    return;
+  }
+
+  const size_t n = static_cast<size_t>(t / 4) % planes.size();
+  const double scale = 14 / radiusMi;
+  for (size_t i = 0; i < planes.size(); i++) {
+    const double b = (planes[i].bearing - 90) * 3.14159265358979323846 / 180;
+    const double x = cx + std::cos(b) * planes[i].distanceMi * scale, y = cy + std::sin(b) * planes[i].distanceMi * scale;
+    c.px(x, y, i == n ? kAmber : kBlue);
+    if (i == n) {
+      c.px(x + 1, y, kAmber);
+      c.px(x - 1, y, kAmber);
+      c.px(x, y + 1, kAmber);
+      c.px(x, y - 1, kAmber);
+    }
+  }
+  const OverheadPlane& s = planes[n];
+  c.text(kMedium, s.name, 36, -2, kWhite);
+  c.text(kSmall, s.type, 128, 1, kBlue, Align::Right);
+  if (s.origin.empty() || s.dest.empty()) {
+    c.text(kSmall, "ROUTE UNKNOWN", 36, 13, kGrey);
+  } else {
+    c.text(kSmall, s.origin, 36, 13, kWhite);
+    progressLine(c, 54, 72, 16, .5);
+    c.text(kSmall, s.dest, 76, 13, kWhite);
+  }
+  c.text(kSmall, withCommas(s.altFt) + " FT", 36, 24, kAmber);
+  c.text(kSmall, std::to_string(roundHalfUp(s.distanceMi)) + "MI " + compass(s.bearing), 128, 24, kGreen, Align::Right);
+}
+
+void drawMap(Canvas& c, const FlightView& v) {
+  const RouteMap& map = *v.map;
+  const size_t i = map.spanAt(v.progress);
+  const double end = i + 1 < map.spans.size() ? map.spans[i + 1].from : 1;
+  if (map.spans[i].land) fillRegion(c, map, map.at((map.spans[i].from + end) / 2), 0x10305c);
+  for (int y = 0; y < Canvas::H; y++)
+    for (int x = 0; x < Canvas::W; x++)
+      if (map.border(x, y)) c.px(x, y, 0x33415c);
+  for (int k = 0; k <= 115; k++) {
+    const double q = k / 115.0;
+    const MapPoint p = map.at(q);
+    if (q <= v.progress) c.px(p.x, p.y, kAmber);
+    else if (k % 3 == 0) c.px(p.x, p.y, 0xaeb6c8);
+  }
+
+  // The labels take the two corners that the route does not pass through.
+  const std::string& name = map.spans[i].name;
+  std::string left = v.landed() ? "LANDED" : hoursMinutes(v.minutesLeft);
+  if (const size_t gap = left.find("H "); gap != std::string::npos) left.erase(gap + 1, 1);  // "3H55M"
+  const MapPoint a = map.path.front(), b = map.path.back();
+  const bool falls = (b.x - a.x) * (b.y - a.y) > 0;
+  const int nameY = falls ? 24 : 0, leftY = falls ? 0 : 24;
+  if (!name.empty()) c.rect(0, falls ? 23 : 0, Canvas::textWidth(kSmall, name) + 2, 9, kBlack);
+  c.rect(127 - Canvas::textWidth(kSmall, left), falls ? 0 : 23, 30, 9, kBlack);
+  c.text(kSmall, name, 0, nameY, kBlue);
+  c.text(kSmall, left, 128, leftY, v.stale ? kGrey : kGreen, Align::Right);
+
+  const MapPoint p = map.at(v.progress), was = map.at(std::max(0.0, v.progress - .05)), next = map.at(std::min(1.0, v.progress + .05));
+  const double dx = next.x - was.x, dy = next.y - was.y;
+  const Heading to = std::abs(dy) > std::abs(dx) ? (dy < 0 ? Heading::Up : Heading::Down) : dx < 0 ? Heading::Left : Heading::Right;
+  planeIcon(c, roundHalfUp(p.x), std::max(2, roundHalfUp(p.y)), to);
+}
+
+void drawAircraft(Canvas& c, const FlightView& v, double t) {
+  static const int cloudY[] = {4, 29, 8, 31, 2, 26};
+  for (int i = 0; i < 6; i++) {
+    const double x = std::fmod(std::fmod(i * 31 - t * (7 + i % 3 * 5), 100) + 100, 100) - 14;
+    c.rect(roundHalfUp(x), cloudY[i], 10 + i % 3 * 3, 1, 0x26334d);
+  }
+  c.rect(70, 0, 58, 32, kBlack);
+
+  constexpr double k = .56;
+  const int X = 3, Y = 9 + roundHalfUp(std::sin(t * 1.1) * .6);
+  polygon(c, {{3, 13}, {0, 0}, {9, 0}, {24, 13}}, k, X, Y, v.tailColor);
+  polygon(c, {{0, 12}, {14, 12}, {100, 12}, {106, 14}, {113, 18}, {110, 21}, {104, 23}, {36, 23}, {14, 18}}, k, X, Y, 0xe8edf6);
+  polygon(c, {{50, 20}, {68, 20}, {46, 32}, {37, 32}}, k, X, Y, 0x9aa6bd);
+  polygon(c, {{56, 24}, {71, 24}, {71, 30}, {56, 30}}, k, X, Y, 0xaab5c9);
+  for (int x = 12; x < 54; x += 2) c.px(X + x, Y + 8, 0x5479b5);
+  c.rect(X + 58, Y + 8, 2, 1, 0x1b3d70);
+  if (std::fmod(t, 1.2) < .12) c.px(X + 30, Y + 6, 0xff3030);
+
+  c.text(kSmall, v.type, 128, 0, kWhite, Align::Right);
+  c.text(kSmall, v.registration, 128, 12, kAmber, Align::Right);
+  c.text(kSmall, v.callsign, 128, 24, kBlue, Align::Right);
+}
+
+void drawDeck(Canvas& c, const FlightView& v) {
+  const std::string alt = withCommas(roundHalfUp(v.altFt / 100) * 100);
+  c.text(kMedium, alt, 0, -2, kWhite);
+  c.text(kSmall, "FT", Canvas::textWidth(kMedium, alt) + 2, 2, kGrey);
+  c.text(kMedium, withCommas(v.speedMph), 111, -2, kWhite, Align::Right);
+  c.text(kSmall, "MPH", 128, 2, kGrey, Align::Right);
+  for (int x = 0; x < 128; x++) {
+    const double q = x / 127.0;
+    const int h = roundHalfUp(estimatedAltitude(q) / kCruiseFt * 15);
+    const bool flown = q <= v.progress;
+    if (flown) c.rect(x, 31 - h, 1, h + 1, 0x17406e);
+    if (flown || x % 3 == 0) c.px(x, 31 - h, flown ? kBlue : Rgb(0x5b657b));
+  }
+  // Keep the plane on the drawn profile, whatever altitude is reported.
+  planeIcon(c, std::clamp(roundHalfUp(127 * v.progress), 3, 124),
+            31 - std::max(2, roundHalfUp(estimatedAltitude(v.progress) / kCruiseFt * 15)));
+}
+
+void drawPickup(Canvas& c, const FlightView& v, double t) {
+  const bool late = !v.landed() && v.leaveInMin <= 0;
+  c.text(kSmall, v.person + (v.landed() ? " HAS" : " LANDS IN"), 0, 0, kAmber);
+  c.text(kLarge, v.landed() ? "LANDED" : compact(v.minutesLeft, " MIN"), 0, 5, v.stale ? kGrey : kWhite);
+  const std::string note = !v.landed() ? (late ? "TIME TO LEAVE" : "LEAVE IN " + compact(v.leaveInMin, "M"))
+                           : !v.meetNote.empty() ? v.meetNote
+                           : !v.bags.empty() ? "MEET AT BAGS " + v.bags : "";
+  if (!late || std::fmod(t, 1) < .6) c.text(kSmall, note, 0, 25, late ? kAmber : kGreen);
+  c.text(kSmall, v.gate, 128, 0, kWhite, Align::Right);
+  if (!v.bags.empty()) c.text(kSmall, "BAGS " + v.bags, 128, 12, kWhite, Align::Right);
+  c.text(kSmall, v.arrivalTemp, 128, 25, kBlue, Align::Right);
+}
+
+void drawAlert(Canvas& c, const FlightView& v) {
+  const bool cancelled = v.phase == Phase::Cancelled;
+  airlineMark(c, 0, 4, v);
+  c.text(kSmall, v.flightNo, 28, 0, kWhite);
+  c.text(kSmall, v.person, 128, 0, kAmber, Align::Right);
+  c.text(kMedium, cancelled ? "CANCELLED" : "DIVERTED", 28, 8, kAmber);
+  if (cancelled) c.text(kSmall, v.origin + " TO " + v.dest, 28, 24, kGrey);
+  else c.text(kSmall, v.divertedTo.empty() ? "NEW AIRPORT UNKNOWN" : "NOW GOING TO " + v.divertedTo, 28, 24, kGrey);
+}
+
+void drawMessage(Canvas& c, const QrText& code, const std::string& above, const std::string& main, const std::string& below) {
+  int x = 0;
+  if (!code.empty()) {
+    using qrcodegen::QrCode;
+    using qrcodegen::QrSegment;
+    const auto bytes = [](const std::string& s) { return QrSegment::makeBytes({s.begin(), s.end()}); };
+    std::vector<QrSegment> parts = {bytes(code.before)};
+    if (!code.digits.empty()) parts.push_back(QrSegment::makeNumeric(code.digits.c_str()));
+    if (!code.after.empty()) parts.push_back(bytes(code.after));
+    const QrCode qr = QrCode::encodeSegments(parts, QrCode::Ecc::LOW);
+    // Lit background, dark code: the way round every phone can read.
+    c.rect(0, 0, 32, 32, 0xffffff);
+    const int edge = (32 - qr.getSize()) / 2;
+    for (int j = 0; j < qr.getSize(); j++)
+      for (int i = 0; i < qr.getSize(); i++)
+        if (qr.getModule(i, j)) c.px(edge + i, edge + j, kBlack);
+    x = 36;
+  }
+  c.text(kSmall, above, x, 1, kGrey);
+  c.text(kMedium, main, x, 9, kAmber);
+  c.text(kSmall, below, x, 24, kWhite);
+}
+
+void drawWipe(Canvas& c, double fraction) {
+  const int x = roundHalfUp(fraction * Canvas::W);
+  c.rect(x, 0, Canvas::W - x, Canvas::H, kBlack);
+  c.rect(x, 0, 1, Canvas::H, kAmber);
+}

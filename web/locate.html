@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>Share your location with Skysill</title>
+<style>
+:root{color-scheme:light dark}body{margin:0;font:17px/1.5 system-ui,sans-serif;background:light-dark(#fff,#161616);color:light-dark(#141414,#f4f3ef)}
+main{max-width:30rem;margin:auto;padding:24px 20px}h1{font-size:26px;line-height:1.2;margin:0 0 12px}
+button{font:700 17px system-ui,sans-serif;width:100%;min-height:52px;border:0;border-radius:10px;background:#ffc917;color:#141414;cursor:pointer}:focus-visible{outline:3px solid #0a58ff;outline-offset:2px}
+</style></head><body><main><h1>Share your location with Skysill</h1><p id="msg">This goes straight from your phone to your display. This page doesn’t store or send it anywhere else.</p><button id="go">Share location</button></main>
+<script>
+// Only ever hands the location to a display on the local network.
+const back = decodeURIComponent((location.hash.match(/back=([^&]+)/) || [])[1] || '');
+let to; try { to = new URL(back); } catch {}
+const local = to && to.protocol === 'http:' && /^(skysill\.local|localhost|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$/.test(to.hostname);
+const msg = document.getElementById('msg'), go = document.getElementById('go');
+if (!local) { msg.textContent = 'Open this page from your display’s settings.'; go.hidden = true; }
+go.onclick = () => {
+  go.disabled = true; msg.textContent = 'Finding you';
+  navigator.geolocation.getCurrentPosition(
+    p => location.replace(`${to.origin}/#here=${p.coords.latitude.toFixed(3)},${p.coords.longitude.toFixed(3)}`),
+    e => { go.disabled = false; msg.textContent = e.code === 1 ? 'Location is blocked. Allow it for this page in your browser’s settings, or go back and search for your address.' : 'Your phone couldn’t find its location. Try again near a window, or go back and search.'; },
+    { timeout: 15000, maximumAge: 600000 });
+};
+</script></body></html>

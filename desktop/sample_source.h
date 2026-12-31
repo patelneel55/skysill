@@ -1,0 +1,113 @@
+// Stands in for FlightAware and ADS-B with made-up flights around 26 December
+// 2026. It reveals events only as the simulator's clock reaches them.
+#pragma once
+#include <algorithm>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "../test/fixtures/people.h"
+#include "source.h"
+
+class SampleSource : public FlightSource {
+ public:
+  SampleSource() {
+    base_ = fixtures::stories(.4);
+    base_[1].gate = "B22";
+    base_[2].gate = "7";
+    const auto add = [&](const char* number, const char* callsign, const char* type, const char* reg, const char* from, const char* to,
+                         int startMin, int minutes, int late, const char* gate) {
+      base_.push_back(fixtures::story(0, "", number, callsign, type, reg, from, to, fixtures::kNeelDeparture + startMin * 60, minutes, late, 0));
+      base_.back().gate = gate;
+    };
+    add("DL1187", "DAL1187", "A321", "N000DL", "ATL", "BOS", 60, 150, 0, "A18");
+    add("SQ21", "SIA21", "A350-900", "9V-SMP", "EWR", "SIN", -180, 1110, 10, "T3 B4");
+    add("LH411", "DLH411", "A350-900", "D-SAMP", "JFK", "MUC", 70, 455, -15, "L22");
+    add("AF11", "AFR11", "777-300ER", "F-SAMP", "JFK", "CDG", 130, 430, 0, "K41");
+    add("QF12", "QFA12", "787-9", "VH-SMP", "LAX", "SYD", 40, 915, 0, "56");
+    add("WN1204", "SWA1204", "737-800", "N000WN", "DAL", "HOU", 45, 65, 0, "22");
+    add("WN1204", "SWA1204", "737-800", "N000WN", "HOU", "MSY", 160, 65, 0, "B9");
+  }
+
+  void setKey(bool hasKey) override { hasKey_ = hasKey; }
+
+  LookupResult lookup(const std::string& number, const std::string& date, Utc now) override {
+    if (offline) return {LookupStatus::Failed, {}};
+    int y = 0, m = 0, d = 0;
+    if (std::sscanf(date.c_str(), "%d-%d-%d", &y, &m, &d) != 3) return {};
+    const int ahead = static_cast<int>(days(y, m, d) - days(2026, 12, 26));
+    const double today = static_cast<double>(now - days(2026, 12, 26) * 86400 - 5 * 3600) / 86400;
+    LookupResult out;
+    if (ahead < -1) return out;
+    if (hasKey_ && ahead > today + 2) return {LookupStatus::TooEarly, {}};
+    for (size_t i = 0; i < base_.size(); i++) {
+      if (base_[i].flightNo != number) continue;
+      const std::string key = number + "-" + date + "-" + std::to_string(i);
+      if (!live_.count(key)) {
+        TrackedFlight f = base_[i];
+        for (Utc* t : {&f.schedDep, &f.estDep, &f.actDep, &f.schedArr, &f.estArr, &f.actArr}) *t += ahead * 86400;
+        live_[key] = f;
+      }
+      const TrackedFlight& f = live_[key];
+      out.status = LookupStatus::Found;
+      out.matches.push_back({key, number, f.callsign, f.type, f.registration, f.origin, f.dest, zone(f.origin), zone(f.dest), hasKey_ ? f.schedDep : 0, hasKey_ ? f.schedArr : 0});
+      if (!hasKey_) {  // the free route list has one route per number, and no aircraft
+        out.matches.back().type = out.matches.back().registration = "";
+        break;
+      }
+    }
+    return out;
+  }
+
+  void refresh(const std::string& key, TrackedFlight& f, Utc now) override {
+    const auto it = live_.find(key);
+    if (it == live_.end() || offline) return;
+    const TrackedFlight s = fixtures::observe(it->second, now);
+    f.schedDep = s.schedDep, f.estDep = s.estDep, f.actDep = s.actDep;
+    f.schedArr = s.schedArr, f.estArr = s.estArr, f.actArr = s.actArr;
+    f.gate = s.gate, f.bags = s.bags, f.arrivalTemp = s.arrivalTemp, f.meetNote = s.meetNote;
+    f.cancelled = s.cancelled, f.diverted = s.diverted, f.divertedTo = s.divertedTo;
+    f.updatedAt = now;
+    // What ADS-B adds once the plane is in the air.
+    f.hasLive = f.actDep && !f.actArr;
+    if (f.hasLive) {
+      const double progress = static_cast<double>(now - f.actDep) / (f.estArr - f.actDep);
+      f.liveAltFt = estimatedAltitude(progress);
+      f.liveSpeedMph = 160 + 405 * std::min(1.0, f.liveAltFt / 33000);
+      f.type = s.type, f.registration = s.registration;
+    }
+    if (!hasKey_) {
+      f.schedDep = f.schedArr = f.estDep = 0;
+      if (!f.actDep) f.estArr = 0;
+      f.gate = f.bags = f.arrivalTemp = f.meetNote = "";
+      f.cancelled = f.diverted = false;
+    }
+  }
+
+  TrackedFlight* story(const std::string& key) {
+    const auto it = live_.find(key);
+    return it == live_.end() ? nullptr : &it->second;
+  }
+
+  bool offline = false;
+
+ private:
+  static long days(int y, int m, int d) {  // since 1970
+    y -= m <= 2;
+    const int era = y / 400, yoe = y - era * 400, doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    return era * 146097L + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+  }
+  static std::string zone(const std::string& code) {
+    static const std::map<std::string, std::string> zones = {
+        {"PHX", "America/Phoenix"}, {"SEA", "America/Los_Angeles"}, {"LAX", "America/Los_Angeles"}, {"LHR", "Europe/London"},
+        {"SIN", "Asia/Singapore"}, {"MUC", "Europe/Berlin"}, {"CDG", "Europe/Paris"}, {"SYD", "Australia/Sydney"},
+        {"DAL", "America/Chicago"}, {"HOU", "America/Chicago"}, {"MSY", "America/Chicago"}};
+    const auto it = zones.find(code);
+    return it == zones.end() ? "America/New_York" : it->second;
+  }
+
+  bool hasKey_ = true;
+  std::vector<TrackedFlight> base_;
+  std::map<std::string, TrackedFlight> live_;
+};

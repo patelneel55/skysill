@@ -1,0 +1,113 @@
+// Everything the device remembers, and the web API that changes it. It does no
+// networking or storage itself, so it runs the same on a computer and an ESP32.
+#pragma once
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "display.h"
+#include "http.h"
+#include "source.h"
+
+constexpr const char* kProductName = "Skysill";
+constexpr const char* kAddress = "skysill.local";
+constexpr const char* kSetupNetwork = "SKYSILL";
+// A small https page that asks the phone for GPS and hands it back, because
+// browsers refuse GPS to plain http addresses. Source: web/locate.html. Empty
+// until it is hosted somewhere; the setup page then offers search only.
+constexpr const char* kLocateUrl = "";
+
+struct Request {
+  std::string method, path;
+  std::map<std::string, std::string> params;  // query string and form fields together
+  std::string body;                           // raw, for logos
+};
+struct Response {
+  int status = 200;
+  std::string type = "application/json", body;
+};
+
+struct Entry {
+  TrackedFlight flight;
+  std::string key;   // empty while waiting for the airline's schedule
+  std::string date;  // as entered, YYYY-MM-DD at the origin
+  std::string originZone, destZone;
+  bool pickup = false;
+  bool choose = false;  // the schedule is out, and the number is used twice that day
+};
+
+struct Place {
+  std::string name;
+  double lat = 0, lon = 0;
+  bool known() const { return !name.empty(); }
+};
+
+enum class Setup { NeedsWifi, Connecting, Connected, Done };
+
+struct Drive {
+  int minutes = -1;
+  bool routed = false;  // from real roads, not a guess from the distance
+};
+
+class App {
+ public:
+  // Without a client, drive times are guesses and logos are colored tails.
+  explicit App(FlightSource& source, HttpClient* http = nullptr) : source_(source), http_(http) {}
+  App(const App&) = delete;  // web answers point back here
+
+  Response handle(const Request&, Utc now);
+  void frame(Utc now, double dt, Canvas&);
+
+  // Null, or the reason the flight could not be added.
+  const char* add(const std::string& person, const FlightMatch&, const std::string& date, bool pickup, Utc now);
+  void setOverhead(std::vector<OverheadPlane> planes) { in_.overhead = std::move(planes); }
+  void setHome(Place);
+  void startSetup(const std::string& setupPassword);  // 8 digits, new each time
+  Setup setup() const { return setup_; }
+  const std::string& wifiName() const { return wifi_; }
+  const std::string& wifiPassword() const { return wifiPassword_; }  // only while connecting
+  void wifiResult(bool connected);
+
+  Display& display() { return display_; }
+  const DisplayInput& input() const { return in_; }
+  const std::vector<Entry>& entries() const { return entries_; }
+  double brightness() const { return (dimmed_ ? nightBrightness_ : brightness_) / 100.0; }
+  Drive drive(const std::string& airport) const;
+
+ private:
+  void refresh(Utc now);
+  void resolve(Entry&, const FlightMatch&);
+  std::string state(Utc now) const;
+  Response lookup(const Request&, Utc now);
+  Response addFlight(const Request&, Utc now);
+  Response changeFlight(const Request&);
+  Response changeSettings(const Request&);
+  Response logo(const Request&);
+  Response preview(const Request&, Utc now);
+  void wantDrive(const std::string& airport, Utc now);
+  void wantLogo(const std::string& airline, Utc now);
+  bool mayAsk(const std::string& what, Utc now);
+  bool isNight(Utc now) const;
+
+  FlightSource& source_;
+  HttpClient* http_;
+  std::map<std::string, Utc> asked_;
+  std::vector<Entry> entries_;
+  std::vector<Entry> removed_;  // the last one, for undo
+  std::vector<std::string> people_;
+  std::map<std::string, int> drives_;  // from `home_`, by airport
+  int homeVersion_ = 0;
+  std::map<std::string, std::shared_ptr<const Logo>> logos_, ownLogos_;
+  Place home_;
+  DisplayInput in_;
+  Display display_;
+  Setup setup_ = Setup::Done;
+  std::string wifi_ = "Home", wifiPassword_, setupPassword_;
+  bool wifiFailed_ = false;
+  int extraMin_ = 10;  // traffic, parking, walking in
+  bool hasKey_ = true;
+  int brightness_ = 80, nightBrightness_ = 15, nightFrom_ = 22, nightTo_ = 7, utcOffsetMin_ = 0;
+  bool night_ = false, dimmed_ = false;
+  int nextId_ = 1;
+};

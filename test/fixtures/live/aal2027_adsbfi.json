@@ -1,0 +1,9 @@
+{"ac":[
+{"hex":"a18403","type":"adsb_icao","flight":"AAL2027 ","r":"N197UW","t":"A321","desc":"AIRBUS A-321","ownOp":"AMERICAN AIRLINES INC","year":"2009","alt_baro":1700,"alt_geom":1850,"gs":142.0,"track":270.00,"baro_rate":-832,"squawk":"2621","emergency":"none","category":"A3","nav_qnh":1024.0,"nav_altitude_mcp":4000,"lat":41.965897,"lon":-87.803296,"nic":8,"rc":186,"seen_pos":0.400,"version":2,"nic_baro":1,"nac_p":9,"nac_v":1,"sil":3,"sil_type":"perhour","gva":2,"sda":2,"alert":0,"spi":0,"mlat":[],"tisb":[],"messages":301650,"seen":0.0,"rssi":-7.2}
+]
+,"msg": "No error"
+,"now": 1798699172000
+,"total": 1
+,"ctime": 1798699172000
+,"ptime": 0
+}

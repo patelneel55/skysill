@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Display simulator</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--ink:light-dark(#141414,#f3f3f3);--soft:light-dark(#595959,#b5b5b5);--line:light-dark(#d9d9d9,#3a3a3a);--on:#ffc917}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:20px}
+.panel{background:#0a0a0a;border-radius:8px;padding:clamp(6px,1.2vw,14px)}
+canvas{display:block;width:100%}
+h2{font-size:18px;margin:28px 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;min-height:40px;padding:6px 14px;border:1.5px solid var(--ink);border-radius:6px;background:none;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:var(--on);border-color:var(--on);color:#141414}
+:focus-visible{outline:3px solid #0a58ff;outline-offset:2px}
+input[type=range]{flex:1 1 260px;min-height:40px;accent-color:#c89400}
+#clock{font-variant-numeric:tabular-nums;font-weight:600;min-width:13ch}
+#list{margin:14px 0 0;padding:0;list-style:none}
+#list li{padding:4px 10px;border:1px solid var(--line);border-radius:6px;color:var(--soft)}
+#list li.now{background:var(--on);border-color:var(--on);color:#141414;font-weight:600}
+.f{border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:minmax(130px,1fr) 2.4fr;gap:8px 20px;align-items:center}
+.f span{color:var(--soft)}
+@media(max-width:700px){.f{grid-template-columns:1fr}}
+p{margin:0 0 10px}.soft{color:var(--soft)}
+.cols{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:0 48px}@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+iframe{width:100%;height:780px;border:1.5px solid var(--line);border-radius:20px;background:var(--bg)}
+table{border-collapse:collapse}th{text-align:left;padding:3px 20px 3px 0}
+#lost{background:#b3261e;color:#fff;padding:8px 14px;border-radius:6px;margin-bottom:12px}
+</style></head><body><main>
+<div id="lost" role="alert" hidden>The simulator has stopped. Run <code>make sim</code> again.</div>
+<div class="panel"><canvas id="led" width="1536" height="384" role="img" aria-label="Simulated 128 by 32 LED display"></canvas></div>
+<ul class="row" id="list" aria-label="Screens in rotation"></ul>
+
+<div class="cols">
+<section><h2>On your phone</h2><p class="soft">This is the page the display will serve at skysill.local. It works, so changes show on the panel above. In first-time setup, the Wi-Fi password “wrong” fails on purpose.</p><iframe id="phone" src="/device" title="The display’s settings page"></iframe></section>
+<section>
+<h2>Time</h2>
+<div class="row"><span id="clock"></span><input id="time" type="range" step="60" aria-label="Clock"></div><div class="row" id="speeds"></div>
+<h2>Make something happen</h2>
+<div id="flights"></div>
+<div class="row" style="margin-top:12px"><button data-do="next">Next screen</button><button data-do="offline" id="offline">Lose data connection</button><button data-do="planes" id="planes">Planes overhead</button></div>
+<h2>Start from</h2>
+<div class="row"><button data-do="reset">Three people flying</button><button data-do="firsttime">First-time setup, out of the box</button></div>
+<h2>Flights you can add</h2>
+<p class="soft">Sample flights that exist here. “Today” is 26 December 2026.</p>
+<table><tr><th>UA2834<td>Phoenix to Newark<tr><th>DL1187<td>Atlanta to Boston<tr><th>SQ21<td>Newark to Singapore<tr><th>LH411<td>New York to Munich<tr><th>AF11<td>New York to Paris<tr><th>QF12<td>Los Angeles to Sydney<tr><th>WN1204<td>Two flights with the same number</table>
+</section></div>
+</main>
+<script>
+const $ = id => document.getElementById(id), K = 12, led = $('led').getContext('2d');
+const small = Object.assign(document.createElement('canvas'), {width: 128, height: 32}), sg = small.getContext('2d'), img = sg.createImageData(128, 32);
+const mask = Object.assign(document.createElement('canvas'), {width: 1536, height: 384}), m = mask.getContext('2d');
+m.fillStyle = '#0a0a0a'; m.fillRect(0, 0, 1536, 384); m.globalCompositeOperation = 'destination-out';
+for (let y = 0; y < 32; y++) for (let x = 0; x < 128; x++) { m.beginPath(); m.arc((x + .5) * K, (y + .5) * K, K * .43, 0, 7); m.fill(); }
+led.imageSmoothingEnabled = false;
+
+const time = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: '2-digit'});
+let state;
+const cmd = async (what, value = 0, id = 0) => { try { const r = await fetch(`/sim?do=${what}&value=${value}&id=${id}`, {method: 'POST'}); if (r.ok) show(await r.json()); } catch {} };
+// Only touch the page when something changed, so focus and clicks survive.
+const html = (el, s) => { if (el.dataset.s !== s) { const f = document.activeElement?.dataset.k; el.innerHTML = el.dataset.s = s; if (f) el.querySelector(`[data-k="${f}"]`)?.focus(); } };
+const btn = (label, what, value, id, pressed) => `<button data-do="${what}" data-value="${value}" data-id="${id}" data-k="${what}${id}-${label}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`}>${label}</button>`;
+
+function show(s) {
+  state = s;
+  $('clock').textContent = time.format(s.clock * 1000) + ' ET';
+  $('time').min = s.first; $('time').max = s.last;
+  if (document.activeElement !== $('time') || !dragging) $('time').value = s.clock;
+  html($('speeds'), [[0, 'Pause'], [1, 'Real time'], [60, '1 min/s'], [300, '5 min/s']].map(([v, l]) => btn(l, 'speed', v, 0, s.speed === v)).join(''));
+  html($('list'), s.playlist.length ? s.playlist.map((p, i) => `<li${i === s.index ? ' class="now"' : ''}>${p.screen}${p.who ? ' · ' + p.who : ''} · ${p.seconds}s</li>`).join('') : '<li>Nothing to show, so the display is off</li>');
+  html($('flights'), s.flights.map(f => `<div class="f"><div><b>${f.person}</b> ${f.flight}</div><div class="row">` +
+    btn('Delay 45 min', 'delay', 45, f.id) + btn('Cancel', 'cancel', f.cancelled ? 0 : 1, f.id, f.cancelled) + btn('Divert', 'divert', f.diverted ? 0 : 1, f.id, f.diverted) + '</div></div>').join('') || '<p class="soft">No flights yet. Add one on the phone.</p>');
+  $('offline').setAttribute('aria-pressed', s.offline); $('offline').dataset.value = s.offline ? 0 : 1;
+  $('planes').setAttribute('aria-pressed', s.planes); $('planes').dataset.value = s.planes ? 0 : 1;
+}
+let dragging = false;
+$('time').onpointerdown = () => dragging = true;
+addEventListener('pointerup', () => dragging = false);
+$('time').oninput = e => cmd('clock', e.target.value);
+document.onclick = e => { const b = e.target.closest('[data-do]'); if (!b) return; cmd(b.dataset.do, b.dataset.value, b.dataset.id).then(() => { if (/reset|firsttime/.test(b.dataset.do)) $('phone').src = '/device'; }); };
+
+async function frames() {
+  try {
+    const d = new Uint8Array(await (await fetch('/frame')).arrayBuffer());
+    for (let i = 0, j = 0; i < d.length; i += 3, j += 4) { img.data[j] = d[i]; img.data[j + 1] = d[i + 1]; img.data[j + 2] = d[i + 2]; img.data[j + 3] = 255; }
+    sg.putImageData(img, 0, 0); led.drawImage(small, 0, 0, 1536, 384); led.drawImage(mask, 0, 0);
+    $('lost').hidden = true;
+  } catch { $('lost').hidden = false; await new Promise(r => setTimeout(r, 1000)); }
+  setTimeout(() => requestAnimationFrame(frames), 15);
+}
+async function poll() { try { show(await (await fetch('/sim')).json()); } catch {} setTimeout(poll, 250); }
+frames(); poll();
+</script></body></html>

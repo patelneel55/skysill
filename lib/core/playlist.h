@@ -1,0 +1,53 @@
+// Decides which screens to show, in what order and for how long.
+#pragma once
+#include <map>
+#include <tuple>
+#include <vector>
+
+#include "flight.h"
+
+struct Slide {
+  Screen screen = Screen::Overhead;
+  int flightId = 0;  // 0 for screens that are not about one flight
+  int page = 0;      // Everyone only
+  double seconds = 5;
+
+  std::tuple<Screen, int, int> key() const { return {screen, flightId, page}; }
+};
+
+constexpr int kPeoplePerPage = 3;
+
+// `active` and `alerts` are in the order the user sees them. An empty result
+// means there is nothing to show, so the display stays dark.
+//
+// With several people, each gets their Flight screen and one extra, which changes
+// every time around. `cycle` counts the times around.
+std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const std::vector<FlightView>& alerts,
+                                 const Settings&, unsigned cycle = 0);
+
+// Steps through a playlist that may change at any moment.
+class Rotator {
+ public:
+  void update(const std::vector<Slide>& list, double dt);
+  void next() { skip_ = true; }
+
+  const Slide* current() const { return list_.empty() ? nullptr : &list_[index_]; }
+  const std::vector<Slide>& list() const { return list_; }
+  size_t count() const { return list_.size(); }
+  size_t index() const { return index_; }
+  double elapsed() const { return elapsed_; }
+  unsigned cycle() const { return cycle_; }
+
+  // Total time this slide has been on screen, across visits. Rotating details
+  // use it so they carry on where they left off. With one shared clock, some
+  // details would never come up when the slides and the details line up.
+  double screenTime() const;
+
+ private:
+  std::vector<Slide> list_;
+  std::map<std::tuple<Screen, int, int>, double> shown_;
+  size_t index_ = 0;
+  unsigned cycle_ = 0;
+  double elapsed_ = 0;
+  bool skip_ = false;
+};
