@@ -220,7 +220,7 @@ const P = {
   confirm() {
     if (!found) return P.add();
     const m = found.matches, who = esc(name(draft.person));
-    const one = f => `<div class="a" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--s3);align-items:center">${mark(f)}<span class="who">${esc(f.flight)}<small>${esc(f.type || plainDay(found.date))}</small></span><span class="st">${f.dep ? day(f.dep, f.originZone) : ''}</span></div>${routeLine({...f, progress: 0})}`;
+    const one = f => `<div class="a" style="display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--s3);align-items:center">${mark(f)}<span class="who">${esc(f.flight)}<small>${esc(f.type || plainDay(f.date || found.date))}</small></span><span class="st">${f.dep ? day(f.dep, f.originZone) : f.inAir ? 'In the air now' : ''}</span></div>${routeLine({...f, progress: 0})}`;
     const pick = f => { const w = f && way(f); return w ? `<h2>Picking ${who} up?</h2><label class="sw"><span>Tell me when to leave<small>${f.dest in S.drives ? '' : 'About '}${w.m} min drive from ${esc(S.home.name.split(',')[0])}</small></span><input type="checkbox" role="switch" id="pick"${draft.pick ? ' checked' : ''}></label>` : ''; };
     if (!m.length) return ['Not published yet', `<p style="margin-top:var(--s5)">Airlines post details about two days ahead. Save ${esc(found.flight)} now, and the display fills in the rest by itself.</p><p class="help err" id="addMsg" role="status"></p><button class="main" data-do="track">Save for ${plainDay(found.date)}</button>`, '', '#add'];
     const at = m[draft.at || 0];

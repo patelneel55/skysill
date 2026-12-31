@@ -303,7 +303,7 @@ Response App::lookup(const Request& r, Utc now) {
     o << (i ? "," : "") << "{\"key\":" << quoted(m.key) << ",\"flight\":" << quoted(m.flightNo) << ",\"type\":" << quoted(m.type)
       << ",\"origin\":" << quoted(m.origin) << ",\"originCity\":" << quoted(cityOf(m.origin)) << ",\"originZone\":" << quoted(m.originZone)
       << ",\"dest\":" << quoted(m.dest) << ",\"destCity\":" << quoted(cityOf(m.dest)) << ",\"destZone\":" << quoted(m.destZone)
-      << ",\"dep\":" << m.dep << ",\"arr\":" << m.arr << ",\"drive\":" << drive(m.dest).minutes << "}";
+      << ",\"dep\":" << m.dep << ",\"arr\":" << m.arr << ",\"drive\":" << drive(m.dest).minutes << ",\"date\":" << quoted(m.date.empty() ? date : m.date) << ",\"inAir\":" << yes(m.inAir) << "}";
   }
   o << "]}";
   return {200, "application/json", o.str()};
@@ -321,7 +321,7 @@ Response App::addFlight(const Request& r, Utc now) {
     match = *it;
   }
   const bool pickup = isOn(get(r, "pickup"));
-  if (const char* problem = add(get(r, "person"), match, date, pickup, now)) return failure(400, problem);
+  if (const char* problem = add(get(r, "person"), match, match.date.empty() ? date : match.date, pickup, now)) return failure(400, problem);
   return {};
 }
 

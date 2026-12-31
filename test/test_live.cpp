@@ -1,0 +1,320 @@
+// The live source, fed saved answers from the real services. FlightAware's are
+// written from its published API description, not recorded.
+#include <fstream>
+#include <iterator>
+
+#include "check.h"
+#include "codes.h"
+#include "dates.h"
+#include "live_source.h"
+
+namespace {
+std::string file(const std::string& name) {
+  std::ifstream f("test/fixtures/live/" + name, std::ios::binary);
+  return {std::istreambuf_iterator<char>(f), {}};
+}
+bool has(const std::string& body, const std::string& what) { return body.find(what) != std::string::npos; }
+
+struct FakeWeb : HttpClient {
+  struct Asked {
+    std::string url;
+    Done done;
+    std::string key;
+  };
+  std::vector<Asked> open;
+  std::map<std::string, std::pair<int, std::string>> answers;  // by part of the address
+  std::vector<std::string> all;
+  void get(const std::string& url, Done done, const std::string& key) override {
+    open.push_back({url, std::move(done), key});
+    all.push_back(url);
+  }
+  void deliver() {  // everything without a planned answer is "not found"
+    auto now = std::move(open);
+    open.clear();
+    for (auto& a : now) {
+      std::pair<int, std::string> r{404, ""};
+      for (const auto& [part, answer] : answers) if (has(a.url, part)) r = answer;
+      a.done(r.first, r.second);
+    }
+  }
+  int count(const std::string& part) const {
+    int n = 0;
+    for (const auto& u : all) n += has(u, part);
+    return n;
+  }
+};
+
+const Utc kNow = readTime("2026-12-31T07:30:00Z");  // 2:30 am in New York
+
+std::string plane(const char* callsign, double lat, double lon, int alt, int knots, int track, int climb) {
+  char s[300];
+  std::snprintf(s, sizeof s, R"({"ac":[{"flight":"%-8s","r":"N12114","t":"B752","alt_baro":%d,"gs":%d,"track":%d,"baro_rate":%d,"lat":%f,"lon":%f,"seen_pos":0.4,"category":"A3"}]})",
+                callsign, alt, knots, track, climb, lat, lon);
+  return s;
+}
+std::string route(const char* from, const char* to) { return std::string(R"({"_airports":[{"iata":")") + from + R"("},{"iata":")" + to + R"("}]})"; }
+
+struct Bench {
+  FakeWeb web;
+  LiveSource source{web};
+  Utc now = kNow;
+  LookupResult lookup(const std::string& number, const std::string& date) {
+    for (int i = 0; i < 10; i++) {
+      const auto r = source.lookup(number, date, now, true);
+      if (r.status != LookupStatus::Pending) return r;
+      web.deliver();
+      now++;
+    }
+    return {LookupStatus::Pending, {}, ""};
+  }
+  TrackedFlight start(const LookupResult& r, size_t i = 0) {
+    TrackedFlight f;
+    f.callsign = r.matches.at(i).callsign, f.origin = r.matches[i].origin, f.dest = r.matches[i].dest;
+    return f;
+  }
+  void run(const std::string& key, TrackedFlight& f, int seconds) {
+    for (int i = 0; i < seconds; i += 5) {
+      source.refresh(key, f, now);
+      web.deliver();
+      now += 5;
+    }
+    source.refresh(key, f, now);
+  }
+};
+
+void names() {
+  CHECK_EQ(flightNumberOf("UAL2834"), "UA2834");
+  CHECK_EQ(flightNumberOf("AMX025"), "AM25");
+  CHECK_EQ(flightNumberOf("EZY53RA"), "EZY53RA");
+  CHECK_EQ(flightNumberOf("N509CQ"), "N509CQ");
+  CHECK_EQ(callsignOf("UA2834"), "UAL2834");
+  CHECK_EQ(callsignOf("B6714"), "JBU714");
+  CHECK_EQ(callsignOf("SKW3228"), "SKW3228");
+  CHECK_EQ(callsignOf("ZZ12"), "");
+  CHECK_EQ(airlineOf("UAL2834"), "UA");
+  CHECK_EQ(aircraftName("B39M"), "737 MAX 9");
+  CHECK_EQ(aircraftName("ZZZZ"), "ZZZZ");
+  CHECK_EQ(writeTime(readTime("2028-02-29T23:59:58Z")), "2028-02-29T23:59:58Z");
+  CHECK_EQ(readTime("soon"), Utc{0});
+}
+
+// Planes over Hoboken on 31 December 2026. Most of the 32 were parked.
+void overhead() {
+  Bench b;
+  b.web.answers["dist/"] = {200, file("area_v3.json")};
+  b.web.answers["CMP815"] = {200, route("JFK", "PTY")};
+  CHECK(!b.source.overhead(40.744, -74.032, 45, true, b.now).known);  // nothing yet
+  CHECK_EQ(b.web.count("lat/40.74/lon/-74.03/dist/"), 1);             // no more exact than needed
+  b.web.deliver();
+  auto up = b.source.overhead(40.744, -74.032, 45, true, b.now);
+  b.web.deliver();
+  up = b.source.overhead(40.744, -74.032, 45, true, b.now);
+  CHECK(up.known);
+  CHECK_EQ(up.planes.size(), size_t{3});
+  CHECK_EQ(up.planes.at(0).name, "CM815");  // nearest first, in miles
+  CHECK(up.planes[0].distanceMi > 11 && up.planes[0].distanceMi < 13.5);
+  CHECK_EQ(up.planes[0].origin + up.planes[0].dest, "JFKPTY");
+  CHECK(up.planes[1].origin.empty());
+
+  // It is climbing away from JFK, so a list that has it arriving there is wrong.
+  Position climbing;
+  climbing.lat = 40.6436, climbing.lon = -73.831, climbing.altFt = 1350, climbing.climbFpm = 1152, climbing.heading = 243;
+  Leg out, in;
+  CHECK(findAirport("JFK", out.from) && findAirport("PTY", out.to));
+  in.from = out.to, in.to = out.from;
+  CHECK(fits(out, climbing) && !fits(in, climbing));
+
+  // A new range asks again right away, and drops what is outside it.
+  CHECK(!b.source.overhead(40.744, -74.032, 5, true, b.now).known);
+  b.web.deliver();
+  up = b.source.overhead(40.744, -74.032, 5, true, b.now);
+  CHECK(up.known && up.planes.empty());
+
+  // Every ten seconds, not every frame. Errors slow it down, and old news expires.
+  const int before = b.web.count("dist/");
+  for (int i = 0; i < 300; i++) b.source.overhead(40.744, -74.032, 5, true, b.now);
+  CHECK_EQ(b.web.count("dist/"), before);
+  b.web.answers["dist/"] = {429, "slow down"};
+  for (int i = 0; i < 600; i++, b.now++) up = b.source.overhead(40.744, -74.032, 5, true, b.now), b.web.deliver();
+  CHECK(!up.known);
+  CHECK(b.web.count("dist/") - before < 10);
+  CHECK(!b.source.overhead(40.744, -74.032, 5, false, b.now + 9999).known);
+}
+
+// AAL2027 on approach to O'Hare. One free list has the right route and one does not.
+void wrongRoutes() {
+  Bench b;
+  b.web.answers["v2/callsign/AAL2027"] = {200, file("aal2027_adsbfi.json")};
+  b.web.answers["adsbdb.com"] = {200, file("aal2027_adsbdb.json")};
+  auto r = b.lookup("AA2027", "2026-12-31");
+  CHECK(r.status == LookupStatus::NotFound);
+  CHECK(has(r.note, "don’t know where"));
+
+  Bench c;
+  c.web.answers = b.web.answers;
+  c.web.answers["vrs-standing-data"] = {200, file("aal2027_adsblol.json")};
+  r = c.lookup("AA2027", "2026-12-31");
+  CHECK(r.status == LookupStatus::Found);
+  CHECK_EQ(r.matches.at(0).origin + r.matches.at(0).dest, "PHXORD");
+  CHECK_EQ(c.web.count("adsbdb"), 0);  // no need to ask
+
+  CHECK_EQ(c.lookup("ZZ12", "2026-12-31").matches.size(), size_t{0});
+  CHECK(!c.lookup("ZZ12", "2027-01-02").note.empty());
+}
+
+// UA1149 left San Francisco at 7:10 pm on the 30th.
+void fromCruiseToLanding() {
+  Bench b;
+  b.web.answers["vrs-standing-data"] = {200, route("SFO", "EWR")};
+  b.web.answers["v2/callsign/UAL1149"] = {200, plane("UAL1149", 41.83, -88.34, 37000, 470, 86, 0)};
+  // At 2:30 am, "today" could mean the one in the air or tonight's.
+  const auto r = b.lookup("UA1149", "2026-12-31");
+  CHECK_EQ(r.matches.size(), size_t{2});
+  CHECK(r.matches.at(0).inAir && !r.matches.at(1).inAir);
+  CHECK_EQ(r.matches.at(0).date, "2026-12-30");
+  CHECK_EQ(r.matches.at(0).destZone, "America/New_York");
+
+  TrackedFlight tonight = b.start(r, 1), f = b.start(r, 0);
+  b.run(r.matches[1].key, tonight, 120);
+  CHECK_EQ(tonight.actDep, Utc{0});  // still waiting for its own day
+  b.run(r.matches[0].key, f, 60);
+  FlightView v = makeView(f, b.now);
+  CHECK(v.airborne() && !v.estimated && !v.stale);
+  CHECK(v.minutesLeft > 80 && v.minutesLeft < 115);
+  CHECK_EQ(f.type, "757-200");
+  CHECK_EQ(f.schedArr, Utc{0});
+
+  // Nobody hears it for a while: keep counting down, and say the height is a guess.
+  b.web.answers["v2/callsign/UAL1149"] = {200, R"({"ac":[]})"};
+  const Utc arrival = f.estArr;
+  b.run(r.matches[0].key, f, 1200);
+  v = makeView(f, b.now);
+  CHECK(v.airborne() && v.estimated && v.stale);
+  CHECK_EQ(f.estArr, arrival);
+
+  b.now = arrival - 120;
+  b.web.answers["v2/callsign/UAL1149"] = {200, plane("UAL1149", 40.75, -74.15, 1500, 150, 210, -700)};
+  b.run(r.matches[0].key, f, 60);
+  CHECK(makeView(f, b.now).minutesLeft <= 4);
+  // The last stretch is often out of range, so a plane that was about to land did.
+  b.web.answers["v2/callsign/UAL1149"] = {200, R"({"ac":[]})"};
+  b.run(r.matches[0].key, f, 700);
+  CHECK(makeView(f, b.now).landed());
+  const int asked = b.web.count("callsign/UAL1149");
+  b.source.refresh(r.matches[0].key, f, b.now + 3600);
+  CHECK_EQ(b.web.count("callsign/UAL1149"), asked);  // done with it
+}
+
+// Added a day ahead with a stale route; the plane turns out to fly another.
+void routeCorrectedInTheAir() {
+  Bench b;
+  b.web.answers["vrs-standing-data"] = {200, route("GUM", "SFO")};
+  b.web.answers["adsbdb.com"] = {200, R"({"response":{"flightroute":{"origin":{"iata_code":"PHX"},"destination":{"iata_code":"EWR"}}}})"};
+  b.now = readTime("2026-12-30T18:00:00Z") - 86400;
+  const auto r = b.lookup("UA2834", "2026-12-31");
+  CHECK_EQ(r.matches.at(0).origin, "GUM");
+  TrackedFlight f = b.start(r);
+  b.now = readTime("2026-12-31T18:30:00Z");
+  b.web.answers["v2/callsign/UAL2834"] = {200, plane("UAL2834", 38.5, -95.0, 37000, 480, 70, 0)};
+  b.run(r.matches[0].key, f, 120);
+  CHECK_EQ(f.origin + f.dest, "PHXEWR");
+  CHECK(makeView(f, b.now).airborne() && !f.offRoute);
+
+  Bench c;  // and when no list fits, say so instead of guessing
+  c.web.answers["vrs-standing-data"] = {200, route("GUM", "SFO")};
+  c.now = readTime("2026-12-29T18:00:00Z");
+  const auto q = c.lookup("UA2834", "2026-12-31");
+  TrackedFlight g = c.start(q);
+  c.now = b.now;
+  c.web.answers["v2/callsign/UAL2834"] = b.web.answers["v2/callsign/UAL2834"];
+  c.run(q.matches.at(0).key, g, 120);
+  CHECK(g.offRoute && !g.actDep);
+}
+
+std::string schedule(const std::string& more, const char* dest = "EWR") {
+  return R"({"fa_flight_id":"UAL2834-1-airline-7","ident_icao":"UAL2834","atc_ident":null,"registration":"N47434","aircraft_type":"B39M","gate_destination":"C112","terminal_destination":"C","baggage_claim":"6",
+    "origin":{"code_iata":"PHX","timezone":"America/Phoenix"},"destination":{"code_iata":")" + std::string(dest) + R"(","timezone":"America/New_York"},
+    "scheduled_out":"2026-12-31T17:03:00Z","estimated_out":"2026-12-31T17:38:00Z","scheduled_off":"2026-12-31T17:20:00Z","estimated_off":"2026-12-31T17:55:00Z",
+    "scheduled_on":"2026-12-31T21:20:00Z","estimated_on":"2026-12-31T21:50:00Z","scheduled_in":"2026-12-31T21:30:00Z","estimated_in":"2026-12-31T22:05:00Z")" + more + "}";
+}
+
+void withFlightAware() {
+  Bench b;
+  b.source.setKey("abc123");
+  b.web.answers["aeroapi"] = {200, "{\"flights\":[" + schedule(R"(,"cancelled":false,"diverted":false)") + "]}"};
+  const auto r = b.lookup("UA2834", "2026-12-31");
+  CHECK_EQ(r.matches.size(), size_t{1});
+  CHECK_EQ(r.matches.at(0).dep, readTime("2026-12-31T17:03:00Z"));
+  CHECK_EQ(r.matches[0].arr, readTime("2026-12-31T21:30:00Z"));
+  CHECK_EQ(b.web.count("flights/UAL2834?ident_type=designator&start=2026-12-30T10:00:00Z&end=2027-01-01T14:00:00Z"), 1);
+  for (int i = 0; i < 100; i++) b.source.lookup("UA2834", "2026-12-31", b.now, true);
+  CHECK_EQ(b.source.lookupsThisMonth(), 1);  // each one costs money
+
+  TrackedFlight f = b.start(r);
+  b.run(r.matches[0].key, f, 60);
+  CHECK_EQ(f.gate + f.bags, "C1126");
+  CHECK_EQ((f.estArr - f.schedArr) / 60, 35);  // late by gate times
+  CHECK_EQ(f.estArr, readTime("2026-12-31T21:50:00Z"));
+  CHECK(!makeView(f, b.now).airborne());
+  CHECK_EQ(b.web.count("adsb.fi"), 0);  // ten hours early
+
+  // In the air: height and speed come from adsb.fi.
+  b.now = readTime("2026-12-31T19:30:00Z");
+  b.web.answers["aeroapi"].second = "{\"flights\":[" + schedule(R"(,"actual_out":"2026-12-31T17:40:00Z","actual_off":"2026-12-31T17:58:00Z")") + "]}";
+  b.web.answers["v2/callsign/UAL2834"] = {200, plane("UAL2834", 38.5, -95.0, 35000, 480, 70, 0)};
+  b.run(r.matches[0].key, f, 1800);
+  const FlightView v = makeView(f, b.now);
+  CHECK(v.airborne() && !v.estimated && v.altFt == 35000);
+
+  // Diverted: a second record with the same id has the new destination.
+  b.web.answers["aeroapi"].second = "{\"flights\":[" + schedule(R"(,"actual_off":"2026-12-31T17:58:00Z","diverted":true)") + "," +
+                                    schedule(R"(,"actual_off":"2026-12-31T17:58:00Z")", "PHL") + "]}";
+  b.run(r.matches[0].key, f, 1200);
+  CHECK(f.diverted && !f.cancelled);
+  CHECK_EQ(f.divertedTo, "PHL");
+
+  Bench c;
+  c.source.setKey("abc123");
+  c.web.answers["aeroapi"] = {200, "{\"flights\":[" + schedule(R"(,"cancelled":true)") + "]}"};
+  const auto q = c.lookup("UA2834", "2026-12-31");
+  TrackedFlight g = c.start(q);
+  c.run(q.matches.at(0).key, g, 60);
+  CHECK(g.cancelled);
+
+  c.source.setKey("wrong");
+  c.web.answers["aeroapi"] = {401, ""};
+  CHECK(c.lookup("UA2834", "2026-12-31").status == LookupStatus::Failed);
+  CHECK(has(c.source.keyProblem(), "accept this key"));
+  CHECK(c.lookup("UA2834", "2027-01-20").status == LookupStatus::TooEarly);
+}
+
+// A whole trip, watched every few seconds, against the monthly allowance.
+void staysWithinBudget() {
+  Bench b;
+  b.source.setKey("abc123");
+  b.web.answers["aeroapi"] = {200, "{\"flights\":[" + schedule("") + "]}"};
+  const auto r = b.lookup("UA2834", "2026-12-31");
+  TrackedFlight f = b.start(r);
+  b.run(r.matches.at(0).key, f, 11 * 3600);
+  b.web.answers["aeroapi"].second = "{\"flights\":[" + schedule(R"(,"actual_off":"2026-12-31T17:58:00Z")") + "]}";
+  b.run(r.matches[0].key, f, 4 * 3600);
+  b.web.answers["aeroapi"].second = "{\"flights\":[" + schedule(R"(,"actual_off":"2026-12-31T17:58:00Z","actual_on":"2026-12-31T22:00:00Z")") + "]}";
+  b.run(r.matches[0].key, f, 5 * 3600);
+  CHECK(makeView(f, b.now).landed());
+  CHECK(b.source.lookupsThisMonth() > 20);
+  CHECK(b.source.lookupsThisMonth() <= 60);
+  std::cout << "live: one trip took " << b.source.lookupsThisMonth() << " FlightAware lookups\n";
+}
+}  // namespace
+
+int main() {
+  names();
+  overhead();
+  wrongRoutes();
+  fromCruiseToLanding();
+  routeCorrectedInTheAir();
+  withFlightAware();
+  staysWithinBudget();
+  std::cout << "live: " << (failures ? "FAILED" : "all passed") << "\n";
+  return failures != 0;
+}

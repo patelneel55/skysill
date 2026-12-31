@@ -59,7 +59,7 @@ class SampleSource : public FlightSource {
       }
       const TrackedFlight& f = live_[key];
       out.status = LookupStatus::Found;
-      out.matches.push_back({key, number, f.callsign, f.type, f.registration, f.origin, f.dest, zone(f.origin), zone(f.dest), hasKey_ ? f.schedDep : 0, hasKey_ ? f.schedArr : 0});
+      out.matches.push_back({key, number, f.callsign, f.type, f.registration, f.origin, f.dest, zone(f.origin), zone(f.dest), hasKey_ ? f.schedDep : 0, hasKey_ ? f.schedArr : 0, "", false});
       if (!hasKey_) {  // the free route list has one route per number, and no aircraft
         out.matches.back().type = out.matches.back().registration = "";
         break;

@@ -1,0 +1,31 @@
+{
+    "callsign": "AAL2027",
+    "number": "2027",
+    "airline_code": "AAL",
+    "airport_codes": "KPHX-KORD",
+    "_airport_codes_iata": "PHX-ORD",
+    "_airports": [
+        {
+            "name": "Phoenix Sky Harbor International Airport",
+            "icao": "KPHX",
+            "iata": "PHX",
+            "location": "Phoenix",
+            "countryiso2": "US",
+            "lat": 33.434299,
+            "lon": -112.012001,
+            "alt_feet": 1135.0,
+            "alt_meters": 345.95
+        },
+        {
+            "name": "Chicago O'Hare International Airport",
+            "icao": "KORD",
+            "iata": "ORD",
+            "location": "Chicago",
+            "countryiso2": "US",
+            "lat": 41.9786,
+            "lon": -87.9048,
+            "alt_feet": 672.0,
+            "alt_meters": 204.83
+        }
+    ]
+}

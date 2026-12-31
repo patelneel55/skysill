@@ -302,7 +302,21 @@ LookupResult LiveSource::freeLookup(const std::string& flightNo, const std::stri
       bool done;
       const Leg* l = legFor(callsign, s.now, done);
       if (!done) return {LookupStatus::Pending, {}, ""};
-      if (l) return {LookupStatus::Found, {matchFor(flightNo, callsign, date, *l)}, ""};
+      if (l) {
+        out = {LookupStatus::Found, {matchFor(flightNo, callsign, date, *l)}, ""};
+        // Past midnight, "today" can mean the flight that left last evening or
+        // the next one with the same number. Offer both.
+        const Utc tookOff = clock_ - minutesSinceTakeoff(milesTo(l->from, s.now)) * kMinute, start = midnightAt(date, l->from);
+        if (tookOff >= start - kHour && tookOff < start + 25 * kHour) out.matches[0].inAir = true;
+        if (tookOff < start && tookOff > start - kDay) {
+          const std::string before = writeTime(day - kDay).substr(0, 10);
+          FlightMatch flying = matchFor(flightNo, callsign, before, *l);
+          flying.date = before, flying.inAir = true;
+          if (out.matches[0].inAir) out.matches.clear();  // within an hour of midnight, it is the same flight
+          out.matches.insert(out.matches.begin(), flying);
+        }
+        return out;
+      }
       out.note = flightNo + " is in the air, but the free route lists don’t know where it’s going. A FlightAware key would.";
       return out;
     }
@@ -471,8 +485,8 @@ void LiveSource::askSchedule(const std::string& key, Track& t) {
 void LiveSource::follow(Track& t) {
   TrackedFlight& k = t.known;
   if (k.actArr || k.cancelled || k.callsign.empty()) return;
-  const Utc dep = either(k.actDep, either(k.estDep, k.schedDep)), start = t.paid ? 0 : midnightAt(t.date, t.leg.from);
-  if (t.paid ? !dep || clock_ < dep - 10 * kMinute || clock_ > dep + kDay : !k.actDep && (clock_ < start - 2 * kHour || clock_ > start + 44 * kHour)) return;
+  const Utc dep = either(k.actDep, either(k.estDep, k.schedDep)), day = readTime(t.date);
+  if (t.paid ? !dep || clock_ < dep - 10 * kMinute || clock_ > dep + kDay : !k.actDep && (clock_ < day - 14 * kHour || clock_ > day + 56 * kHour)) return;
   const Sighting& s = look(k.callsign, !t.placed ? kMinute : k.estArr - clock_ < 45 * kMinute ? 15 : 30);
 
   if (s.answered && s.answered != t.usedSighting) {
@@ -494,7 +508,7 @@ void LiveSource::follow(Track& t) {
       const double left = milesTo(t.leg.to, p);
       if (!t.paid) {
         if (!k.actDep) {
-          const Utc tookOff = clock_ - minutesSinceTakeoff(milesTo(t.leg.from, p)) * kMinute;
+          const Utc tookOff = clock_ - minutesSinceTakeoff(milesTo(t.leg.from, p)) * kMinute, start = midnightAt(t.date, t.leg.from);
           if (tookOff < start - 2 * kHour || tookOff > start + 26 * kHour) {  // another day's flight with this number
             t.usedSighting = s.answered;
             return;
