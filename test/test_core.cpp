@@ -11,7 +11,7 @@ using namespace fixtures;
 
 namespace {
 constexpr Utc kMin = 60, kHour = 3600;
-TrackedFlight neel() { return stories(.4)[0]; }
+TrackedFlight leah() { return stories(.4)[0]; }
 FlightView at(const TrackedFlight& f, Utc now) { return makeView(observe(f, now), now); }
 
 std::string names(const std::vector<Slide>& list) {
@@ -33,25 +33,25 @@ std::vector<FlightView> people(int n, double p = .4) {
 }
 
 void phases() {
-  const auto f = neel();
-  CHECK_EQ(at(f, kNeelDeparture - 130 * kMin).headline, "IN 2H 10M");
-  CHECK(at(f, kNeelDeparture - 130 * kMin).phase == Phase::Scheduled);
-  CHECK(at(f, kNeelDeparture - 40 * kMin).phase == Phase::Boarding);
+  const auto f = leah();
+  CHECK_EQ(at(f, kLeahDeparture - 130 * kMin).headline, "IN 2H 10M");
+  CHECK(at(f, kLeahDeparture - 130 * kMin).phase == Phase::Scheduled);
+  CHECK(at(f, kLeahDeparture - 40 * kMin).phase == Phase::Boarding);
   CHECK(at(f, timeAt(.05)).phase == Phase::Climb);
   CHECK(at(f, timeAt(.5)).phase == Phase::Cruise);
   CHECK(at(f, timeAt(.9)).phase == Phase::Descent);
-  CHECK(at(f, kNeelArrival).phase == Phase::Landed);
+  CHECK(at(f, kLeahArrival).phase == Phase::Landed);
 
   auto late = f;
   late.schedArr = late.estArr - 95 * kMin;
-  const auto v = at(late, kNeelDeparture - 2 * kHour);
+  const auto v = at(late, kLeahDeparture - 2 * kHour);
   CHECK(v.phase == Phase::Delayed);
   CHECK(v.late);
   CHECK(std::count(v.details.begin(), v.details.end(), "1H35 LATE") == 1);
 
   // Expected landing has passed with no report: hold at the airport, never "landed".
-  auto quiet = observe(f, kNeelArrival - 1);
-  const auto q = makeView(quiet, kNeelArrival + 20 * kMin);
+  auto quiet = observe(f, kLeahArrival - 1);
+  const auto q = makeView(quiet, kLeahArrival + 20 * kMin);
   CHECK(q.airborne());
   CHECK_EQ(q.headline, "LANDING");
   CHECK(q.stale);
@@ -59,18 +59,18 @@ void phases() {
 
 void activeWindow() {
   const Settings s;
-  const auto f = neel();
+  const auto f = leah();
   const auto active = [&](const TrackedFlight& x, Utc now) { return isActive(observe(x, now), now, s); };
-  CHECK(!active(f, kNeelDeparture - kHour - 1));
-  CHECK(active(f, kNeelDeparture - kHour));
-  CHECK(active(f, kNeelArrival + 45 * kMin - 1));
-  CHECK(!active(f, kNeelArrival + 45 * kMin));
+  CHECK(!active(f, kLeahDeparture - kHour - 1));
+  CHECK(active(f, kLeahDeparture - kHour));
+  CHECK(active(f, kLeahArrival + 45 * kMin - 1));
+  CHECK(!active(f, kLeahArrival + 45 * kMin));
   auto paused = f;
   paused.paused = true;
   CHECK(!active(paused, timeAt(.5)));
   CHECK(!isActive(TrackedFlight{}, timeAt(.5), s));
   const auto lost = observe(f, timeAt(.5));  // no updates ever again
-  CHECK(!isActive(lost, kNeelArrival + 4 * kHour, s));
+  CHECK(!isActive(lost, kLeahArrival + 4 * kHour, s));
 }
 
 void playlists() {
@@ -98,7 +98,7 @@ void playlists() {
 }
 
 void cancellation() {
-  auto f = neel();
+  auto f = leah();
   f.cancelled = true;
   CHECK(needsAlert(f));
   CHECK(!isActive(f, timeAt(.5), Settings{}));
@@ -106,7 +106,7 @@ void cancellation() {
   f.dismissed = true;
   CHECK(!needsAlert(f));
 
-  auto d = observe(neel(), timeAt(.5));
+  auto d = observe(leah(), timeAt(.5));
   d.diverted = d.dismissed = true;
   d.divertedTo = "PHL";
   CHECK(isActive(d, timeAt(.5), Settings{}));  // still flying, so keep following it
@@ -229,7 +229,7 @@ void wholeDay() {
     DisplayInput in;
     in.overhead = planes();
     Canvas c;
-    for (Utc now = kNeelDeparture - 10 * kHour; now < kNeelArrival + 12 * kHour; now += kMin) {
+    for (Utc now = kLeahDeparture - 10 * kHour; now < kLeahArrival + 12 * kHour; now += kMin) {
       in.flights.clear();
       for (const auto& f : all) in.flights.push_back(observe(f, now));
       d.frame(in, now, 1, c);
@@ -238,7 +238,7 @@ void wholeDay() {
   }
   Display d;
   Canvas c;
-  d.frame({}, kNeelArrival, .1, c);  // no flights and no planes
+  d.frame({}, kLeahArrival, .1, c);  // no flights and no planes
 }
 }  // namespace
 

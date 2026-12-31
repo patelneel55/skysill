@@ -7,9 +7,9 @@
 
 namespace fixtures {
 
-constexpr Utc kNeelArrival = 1798317480;  // 26 December 2026, 3:38 pm in Newark
-constexpr int kNeelMinutes = 235;
-constexpr Utc kNeelDeparture = kNeelArrival - kNeelMinutes * 60;
+constexpr Utc kLeahArrival = 1798317480;  // 26 December 2026, 3:38 pm in Newark
+constexpr int kLeahMinutes = 235;
+constexpr Utc kLeahDeparture = kLeahArrival - kLeahMinutes * 60;
 
 // The full story of each flight. `observe` hides what has not happened yet.
 inline TrackedFlight story(int id, const char* person, const char* number, const char* callsign, const char* type,
@@ -39,12 +39,12 @@ inline TrackedFlight observe(TrackedFlight f, Utc now) {
   return f;
 }
 
-// Everyone, placed where the simulator has them when Neel's progress is `p`.
+// Everyone, placed where the simulator has them when Leah's progress is `p`.
 inline std::vector<TrackedFlight> stories(double p) {
-  const Utc now = kNeelDeparture + static_cast<Utc>(p * kNeelMinutes * 60 + .5);
+  const Utc now = kLeahDeparture + static_cast<Utc>(p * kLeahMinutes * 60 + .5);
   const auto departed = [&](double progress, int minutes) { return now - static_cast<Utc>(progress * minutes * 60 + .5); };
   std::vector<TrackedFlight> all = {
-      story(1, "NEEL", "UA2834", "UAL2834", "737 MAX 9", "N47434", "PHX", "EWR", kNeelDeparture, kNeelMinutes, -20, 0xff5a4d),
+      story(1, "LEAH", "UA2834", "UAL2834", "737 MAX 9", "N47434", "PHX", "EWR", kLeahDeparture, kLeahMinutes, -20, 0xff5a4d),
       story(2, "MAYA", "AS386", "ASA386", "737-900", "N000AS", "SEA", "BOS", departed(p * .9 + .18 > 1 ? 1 : p * .9 + .18, 292), 292, 0, 0x28a99a),
       story(3, "ARJUN", "BA117", "BAW117", "777-200", "G-SAMP", "LHR", "JFK", departed(p * .62, 460), 460, 35, 0x4a78ff)};
   all[0].shape = all[1].shape = AircraftShape::NarrowLong;
@@ -57,7 +57,7 @@ inline std::vector<TrackedFlight> stories(double p) {
   all[0].meetNote = "MEET AT DOOR 4";
   return all;
 }
-inline Utc timeAt(double p) { return kNeelDeparture + static_cast<Utc>(p * kNeelMinutes * 60 + .5); }
+inline Utc timeAt(double p) { return kLeahDeparture + static_cast<Utc>(p * kLeahMinutes * 60 + .5); }
 
 inline std::vector<OverheadPlane> planes() {
   return {{"DL1187", "A321", "ATL", "BOS", 31200, 3.1, 310},

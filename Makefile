@@ -6,7 +6,7 @@ B = build
 LIB = $(patsubst %.cpp,$(B)/%.o,$(wildcard lib/*/*.cpp))
 PORT ?= 8032
 
-.PHONY: all test png sim extract maps clean
+.PHONY: all test png gif sim extract maps clean
 TESTS = $(B)/test_core $(B)/test_live $(B)/test_app $(B)/test_golden
 all: $(B)/sim $(B)/render_png $(TESTS)
 
@@ -20,6 +20,11 @@ test: $(TESTS)
 png: $(B)/render_png
 	@mkdir -p $(B)/png
 	$(B)/render_png $(B)/png
+
+# The tour in the README. Needs ffmpeg.
+gif: $(B)/record_tour
+	$(B)/record_tour | ffmpeg -loglevel error -y -f rawvideo -pix_fmt rgb24 -s 768x192 -r 10 -i - \
+	  -vf "split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/tour.gif
 
 sim: $(B)/sim
 	$(B)/sim $(PORT)
@@ -35,11 +40,12 @@ clean:
 
 $(B)/sim: $(B)/desktop/sim.o $(LIB)
 $(B)/render_png: $(B)/desktop/render_png.o $(B)/desktop/png.o $(LIB)
+$(B)/record_tour: $(B)/desktop/record_tour.o $(LIB)
 $(B)/test_core: $(B)/test/test_core.o $(LIB)
 $(B)/test_app: $(B)/test/test_app.o $(LIB)
 $(B)/test_live: $(B)/test/test_live.o $(LIB)
 $(B)/test_golden: $(B)/test/test_golden.o $(B)/desktop/png.o $(LIB)
-$(B)/sim $(B)/render_png $(TESTS):
+$(B)/sim $(B)/render_png $(B)/record_tour $(TESTS):
 	$(CXX) $^ $(LDFLAGS) -pthread -o $@
 
 $(B)/%.o: %.cpp

@@ -106,7 +106,7 @@ rmSync(golden, { recursive: true, force: true });
 mkdirSync(golden, { recursive: true });
 let index = '# file screen progress seconds person people\n';
 for (const c of data.cases) {
-  const tag = c.screen === 'flight' ? `_${['neel', 'maya', 'arjun'][c.who]}` : c.screen === 'everyone' ? `_${c.count}` : '';
+  const tag = c.screen === 'flight' ? `_${['leah', 'maya', 'arjun'][c.who]}` : c.screen === 'everyone' ? `_${c.count}` : '';
   const file = `${c.screen}${tag}_p${Math.round(c.p * 100)}_t${Math.round(c.t * 1000)}.ppm`;
   writeFileSync(join(golden, file), Buffer.concat([Buffer.from('P6\n128 32\n255\n'), Buffer.from(c.rgb, 'base64')]));
   index += `${file} ${c.screen} ${c.p} ${c.t} ${c.who} ${c.count}\n`;

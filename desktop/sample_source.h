@@ -19,7 +19,7 @@ class SampleSource : public FlightSource {
     base_[2].gate = "7";
     const auto add = [&](const char* number, const char* callsign, const char* type, const char* reg, const char* from, const char* to,
                          int startMin, int minutes, int late, const char* gate) {
-      base_.push_back(fixtures::story(0, "", number, callsign, type, reg, from, to, fixtures::kNeelDeparture + startMin * 60, minutes, late, 0));
+      base_.push_back(fixtures::story(0, "", number, callsign, type, reg, from, to, fixtures::kLeahDeparture + startMin * 60, minutes, late, 0));
       base_.back().gate = gate;
     };
     add("DL1187", "DAL1187", "A321", "N000DL", "ATL", "BOS", 60, 150, 0, "A18");

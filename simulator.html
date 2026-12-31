@@ -31,7 +31,7 @@ button[aria-pressed=true]{background:#141414;color:#ffc917}
 <div class="row"><b>Who’s flying</b><span class="row" id="who"></span><span id="rule" role="status"></span></div>
 <div class="row" id="tabs"></div>
 <div class="row"><button id="play">Pause</button><div class="time"><label for="prog">Flight progress</label><input id="prog" type="range" min="0" max="1000" value="400"></div><button id="far" aria-pressed="false">View from across the room</button></div>
-<p class="note">Neel’s screens replay UA2834 on 26 December: route, aircraft, registration and landing time are real, and takeoff is worked out from the flight time. Altitude, speed, gate, bags and weather are sample values. Maya, Arjun and the overhead planes are made up.</p>
+<p class="note">Leah’s screens replay UA2834 on 26 December: route, aircraft, registration and landing time are real, and takeoff is worked out from the flight time. Altitude, speed, gate, bags and weather are sample values. Maya, Arjun and the overhead planes are made up.</p>
 </div></header>
 <style>
 section{padding:44px 0 0}.logos{display:grid;grid-template-columns:24fr 32fr 40fr;gap:20px;align-items:end;max-width:760px;margin:20px 0}
@@ -79,7 +79,7 @@ const pos=p=>{const i=Math.min(PATH.length-1.001,p*(PATH.length-1)),k=Math.floor
 const left=(p,M=MIN)=>{const m=Math.round((1-p)*M),h=Math.floor(m/60);return h?h+'H '+String(m%60).padStart(2,'0')+'M':m+' MIN'};
 const comma=n=>Math.round(n).toString().replace(/\B(?=(\d{3})+$)/,',');
 const status=(p,s)=>p<=0?'BOARDING':p>=1?'LANDED':p<.11?'CLIMBING':p>.87?'DESCENDING':s;
-const WHO=[{n:'NEEL',f:'UA2834',k:'737 MAX 9',a:'PHX',b:'EWR',d:'9:43A',e:'3:38P',m:MIN,s:'20 MIN EARLY',q:p=>p,on:true},{n:'MAYA',f:'AS386',k:'737-900',a:'SEA',b:'BOS',d:'8:10A',e:'4:22P',m:292,s:'ON TIME',q:p=>Math.min(1,.18+p*.9),c:'#28a99a',r:'N000AS',on:true},{n:'ARJUN',f:'BA117',k:'777-200',a:'LHR',b:'JFK',d:'8:55A',e:'12:05P',m:460,s:'35 MIN LATE',late:1,q:p=>p*.62,c:'#4a78ff',r:'G-SAMP',on:true}];
+const WHO=[{n:'LEAH',f:'UA2834',k:'737 MAX 9',a:'PHX',b:'EWR',d:'9:43A',e:'3:38P',m:MIN,s:'20 MIN EARLY',q:p=>p,on:true},{n:'MAYA',f:'AS386',k:'737-900',a:'SEA',b:'BOS',d:'8:10A',e:'4:22P',m:292,s:'ON TIME',q:p=>Math.min(1,.18+p*.9),c:'#28a99a',r:'N000AS',on:true},{n:'ARJUN',f:'BA117',k:'777-200',a:'LHR',b:'JFK',d:'8:55A',e:'12:05P',m:460,s:'35 MIN LATE',late:1,q:p=>p*.62,c:'#4a78ff',r:'G-SAMP',on:true}];
 WHO.forEach(w=>{if(w.c)w.logo=mark(40,w.c)});
 const flying=()=>WHO.filter(w=>w.on);
 const bits=[];for(const h of MAP){const v=parseInt(h,16);bits.push(v>>3&1,v>>2&1,v>>1&1,v&1)}
@@ -129,7 +129,7 @@ function deck(p){
  g.fillStyle=C.l;g.fillRect(4,62,248,1);const x=4+247*p,y=61-Math.round(alt(p)/37000*26);sprite(Math.max(6,Math.min(249,Math.round(x))),Math.max(33,Math.round(y)),C.w);
 }
 function arrive(p,t){
- const m=Math.round((1-p)*MIN);text('6x13',p>=1?'NEEL HAS':'NEEL LANDS IN',4,0,C.a);
+ const m=Math.round((1-p)*MIN);text('6x13',p>=1?'LEAH HAS':'LEAH LANDS IN',4,0,C.a);
  text('10x20',p>=1?'LANDED':m>=60?Math.floor(m/60)+'H'+String(m%60).padStart(2,'0'):m+' MIN',4,10,C.w,'l',2);
  const go=m-25;text('6x13',p>=1?'MEET AT DOOR 4':go>0?'LEAVE IN '+(go>=60?Math.floor(go/60)+'H '+go%60+'M':go+' MIN'):'TIME TO LEAVE',4,51,go>0||p>=1?C.g:t%1<.6?C.a:'#000');
  g.fillStyle=C.l;g.fillRect(140,3,1,58);
@@ -182,7 +182,7 @@ function sPlane(p,t){for(let i=0;i<6;i++){const x=((i*31-t*(7+i%3*5))%100+100)%1
  text('5x7','737 MAX 9',128,0,C.w,'r');text('5x7','N47434',128,12,C.a,'r');text('5x7','UAL2834',128,24,C.b,'r')}
 function sDeck(p){const s=p<=0||p>=1?0:160+405*Math.min(1,alt(p)/33000),a=comma(Math.round(alt(p)/100)*100);text('6x13',a,0,-2,C.w);text('5x7','FT',width('6x13',a)+2,2,C.d);text('6x13',comma(s),111,-2,C.w,'r');text('5x7','MPH',128,2,C.d,'r');
  for(let x=0;x<128;x++){const q=x/127,h=Math.round(alt(q)/37000*15);if(q<=p){g.fillStyle='#17406e';g.fillRect(x,31-h,1,h+1)}if(q<=p||x%3===0)px(x,31-h,q<=p?C.b:'#5b657b')}mini(Math.max(3,Math.min(124,Math.round(127*p))),31-Math.max(2,Math.round(alt(p)/37000*15)),C.w)}
-function sPick(p,t){const m=Math.round((1-p)*MIN),go=m-25;text('5x7',p>=1?'NEEL HAS':'NEEL LANDS IN',0,0,C.a);text('10x20',p>=1?'LANDED':m>=60?Math.floor(m/60)+'H'+String(m%60).padStart(2,'0'):m+' MIN',0,5,C.w);
+function sPick(p,t){const m=Math.round((1-p)*MIN),go=m-25;text('5x7',p>=1?'LEAH HAS':'LEAH LANDS IN',0,0,C.a);text('10x20',p>=1?'LANDED':m>=60?Math.floor(m/60)+'H'+String(m%60).padStart(2,'0'):m+' MIN',0,5,C.w);
  text('5x7',p>=1?'MEET AT DOOR 4':go>0?'LEAVE IN '+(go>=60?Math.floor(go/60)+'H'+String(go%60).padStart(2,'0'):go+'M'):'TIME TO LEAVE',0,25,go>0||p>=1?C.g:t%1<.6?C.a:'#000');text('5x7','C112',128,0,C.w,'r');text('5x7','BAGS 6',128,12,C.w,'r');text('5x7','38F',128,25,C.b,'r')}
 function sAuto(P,t){const L=flying();if(!L.length)return sOver(P,t);const p=WHO[0].q(P),A=L.length>1?[sAll,...L.map(w=>(a,b)=>sFlight(a,b,w))]:L[0]===WHO[0]?[sFlight,sMap,sPlane,sDeck,...(p>.6?[sPick]:[])]:[(a,b)=>sFlight(a,b,L[0])],i=Math.floor(t/5)%A.length,f=t%5;A[i](P,t);if(A.length>1&&f<.35){const x=Math.round(f/.35*128);g.fillStyle='#000';g.fillRect(x,0,128-x,32);g.fillStyle=C.a;g.fillRect(x,0,1,32)}}
 const SM=[sAuto,sAll,sOver,sFlight,sMap,sPlane,sDeck,sPick];let small=true;

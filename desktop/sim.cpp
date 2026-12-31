@@ -27,7 +27,7 @@
 
 namespace {
 
-constexpr Utc kFirst = fixtures::kNeelDeparture - 4 * 3600, kLast = fixtures::kNeelArrival + 20 * 3600;
+constexpr Utc kFirst = fixtures::kLeahDeparture - 4 * 3600, kLast = fixtures::kLeahArrival + 20 * 3600;
 const char* const kScreens[] = {"Flight", "Map", "Aircraft", "Flight deck", "Pickup", "Everyone", "Overhead", "Alert"};
 
 enum class Start { Live, LiveFirstTime, Samples, SamplesFirstTime };
@@ -45,7 +45,7 @@ class World {
     app_.setHome({"Hoboken, New Jersey", 40.744, -74.032});
     if (live_) return;
     app_.setKey("sample");
-    for (const auto& [person, number] : {std::pair{"NEEL", "UA2834"}, {"MAYA", "AS386"}, {"ARJUN", "BA117"}}) {
+    for (const auto& [person, number] : {std::pair{"LEAH", "UA2834"}, {"MAYA", "AS386"}, {"ARJUN", "BA117"}}) {
       const auto found = source_.lookup(number, "2026-12-26", now());
       app_.add(person, found.matches.at(0), "2026-12-26", found.matches[0].dest == "EWR", now());
     }

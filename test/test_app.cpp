@@ -30,10 +30,10 @@ void addAndRemove() {
   for (const char* const bad : {"", "U", "12345", "UA28X4", "UA2834567", "UA<script>"})
     CHECK_EQ(d.get("/api/lookup", {{"flight", bad}, {"date", "2026-12-26"}}).status, 400);
 
-  CHECK_EQ(d.track("neel", "UA2834").status, 200);
-  CHECK_EQ(d.app.entries()[0].flight.person, "NEEL");
+  CHECK_EQ(d.track("leah", "UA2834").status, 200);
+  CHECK_EQ(d.app.entries()[0].flight.person, "LEAH");
   CHECK(d.app.entries()[0].flight.map != nullptr);
-  CHECK_EQ(d.track("Neel", "UA2834").status, 400);  // already there
+  CHECK_EQ(d.track("Leah", "UA2834").status, 400);  // already there
   CHECK_EQ(d.track("", "SQ21").status, 400);
   CHECK_EQ(d.track("Bartholomew the 3rd", "SQ21").status, 400);
   CHECK_EQ(d.track("Zo\xc3\xab", "SQ21").status, 400);
@@ -65,7 +65,7 @@ void pickup() {
   app.setKey("sample");
   const auto post = [&](const std::string& path, std::map<std::string, std::string> p) { return app.handle({"POST", path, std::move(p)}, kNow); };
   const auto leave = [&] { return app.input().flights[0].driveMin; };
-  post("/api/flights", {{"person", "Neel"}, {"flight", "UA2834"}, {"date", "2026-12-26"}, {"key", source.lookup("UA2834", "2026-12-26", kNow).matches[0].key}, {"pickup", "1"}});
+  post("/api/flights", {{"person", "Leah"}, {"flight", "UA2834"}, {"date", "2026-12-26"}, {"key", source.lookup("UA2834", "2026-12-26", kNow).matches[0].key}, {"pickup", "1"}});
   CHECK_EQ(leave(), -1);  // no location yet: no Pickup screen
   CHECK_EQ(web.count("osrm"), 0);
   post("/api/settings", {{"home", "Hoboken"}, {"lat", "40.744"}, {"lon", "-74.032"}});
@@ -107,7 +107,7 @@ void withoutKey() {
   d.app.startSetup("12345678");
   d.now = fixtures::timeAt(0) - 7200;
   CHECK(has(d.get("/api/lookup", {{"flight", "UA2834"}, {"date", "2026-12-26"}}).body, "\"dep\":0"));
-  d.track("Neel", "UA2834");
+  d.track("Leah", "UA2834");
   CHECK(!isActive(d.app.input().flights[0], d.now, Settings{}));
   d.now = fixtures::timeAt(.5);
   Canvas c;
@@ -118,7 +118,7 @@ void withoutKey() {
   const FlightView v = makeView(f, d.now);
   CHECK(v.airborne() && !v.estimated);
   for (const auto& s : v.details) CHECK(s != "ON TIME");  // nobody told us that
-  d.now = fixtures::kNeelArrival + 60;
+  d.now = fixtures::kLeahArrival + 60;
   d.app.frame(d.now, .1, c);
   CHECK(makeView(d.app.input().flights[0], d.now).landed());
 }
