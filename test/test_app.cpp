@@ -2,6 +2,7 @@
 #include "../desktop/sample_source.h"
 #include "app.h"
 #include "check.h"
+#include "live_source.h"
 #include "web_data.h"
 
 namespace {
@@ -122,6 +123,16 @@ void withoutKey() {
   CHECK(makeView(d.app.input().flights[0], d.now).landed());
 }
 
+void stillLooking() {
+  FakeWeb web;
+  LiveSource source(web);
+  App app(source, &web);
+  const auto ask = [&](std::map<std::string, std::string> p) { return app.handle({"GET", "/api/lookup", std::move(p)}, kNow); };
+  CHECK_EQ(ask({{"flight", "AA549"}, {"date", "2026-12-26"}, {"wait", "1"}}).body, "{\"pending\":true}");
+  const auto old = ask({{"flight", "AA549"}, {"date", "2026-12-26"}});
+  CHECK(old.status == 503 && has(old.body, "error"));
+}
+
 void previews() {
   Device d;
   for (int i = 0; i < 7; i++) {
@@ -190,6 +201,7 @@ int main() {
   firstTime();
   logosFromTheWeb();
   withoutKey();
+  stillLooking();
   previews();
   std::cout << "app: " << (failures ? "FAILED" : "all passed") << "\n";
   return failures != 0;

@@ -357,7 +357,7 @@ view.addEventListener('submit', async e => {
       draft = {num: $('#num').value.trim(), person: person(), date: $('#date').value}; $('#num').removeAttribute('aria-invalid');
       if (!draft.num) { $('#num').focus(); throw new Error('Enter the flight number.'); }
       if (!draft.person) { $('#who').focus(); throw new Error('Add who’s flying.'); }
-      const ask = () => api(`/api/lookup?${new URLSearchParams({flight: draft.num, date: draft.date})}`);
+      const ask = () => api(`/api/lookup?${new URLSearchParams({flight: draft.num, date: draft.date, wait: 1})}`);
       try {
         // The display answers at once, even while it is still asking around.
         for (let tries = 0; (found = await ask()).pending; tries++) { if (tries > 40) throw new Error('That’s taking too long. Try again in a minute.'); say('#findMsg', 'Looking it up'); await new Promise(r => setTimeout(r, 700)); }

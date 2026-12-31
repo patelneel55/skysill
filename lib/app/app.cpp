@@ -288,7 +288,10 @@ Response App::lookup(const Request& r, Utc now) {
   const LookupResult found = source_.lookup(number, date, now);
   wantLogo(airlineOf(number), now);
   switch (found.status) {
-    case LookupStatus::Pending: return {200, "application/json", "{\"pending\":true}"};
+    case LookupStatus::Pending:
+      // A page from before this answer existed would do nothing with it.
+      if (get(r, "wait").empty()) return failure(503, "Still looking that up. Tap Find flight again in a few seconds.");
+      return {200, "application/json", "{\"pending\":true}"};
     case LookupStatus::NotFound: return failure(404, !found.note.empty() ? found.note : "No " + number + " that day. Check the number and the date it leaves.");
     case LookupStatus::Failed: return failure(502, !found.note.empty() ? found.note : "The display could not get online to look that up. Try again in a minute.");
     default: break;
