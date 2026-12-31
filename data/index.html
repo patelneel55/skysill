@@ -239,7 +239,7 @@ const P = {
   settings() {
     const go = (h, t, s) => `<li><a class="go" href="#${h}"><span>${t}<small>${s}</small></span>${icon.next}</a></li>`;
     return ['Settings', `<ul class="lines">${go('place', 'Location', S.home ? esc(S.home.name) : 'Not set')}${go('logos', 'Airline logos', S.logos.length ? S.logos.map(l => l.code).join(', ') : 'Found automatically')}${go('data', 'Flight data', S.hasKey ? 'FlightAware key added' : 'Free live data')}${go('wifi', 'Wi-Fi', esc(S.wifi))}</ul>
-      <p class="q" style="margin-top:var(--s5)">This page is at ${esc(S.address)} whenever your phone is on ${esc(S.wifi)}. Place names and drive times use © OpenStreetMap contributors and OSRM. Live planes come from adsb.fi.</p>`];
+      <p class="q" style="margin-top:var(--s5)">This page is at ${esc(S.address)} whenever your phone is on ${esc(S.wifi)}. Place names and drive times use © OpenStreetMap contributors and OSRM. Live planes come from <a href="https://adsb.fi">adsb.fi</a>, and routes from <a href="https://adsb.lol">adsb.lol</a> and <a href="https://www.adsbdb.com">adsbdb</a>.</p>`];
   },
   place() {
     const first = S.setup !== 'done', gps = isSecureContext && navigator.geolocation || S.locateUrl;

@@ -250,7 +250,7 @@ Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted,
         p.id = p.callsign.empty() ? p.at.registration : p.callsign;
         p.miles = milesBetween(lat_, lon_, p.at.lat, p.at.lon);
         p.bearing = bearingTo(lat_, lon_, p.at.lat, p.at.lon);
-        if (p.at.airborne && !p.id.empty() && p.miles <= miles_ && text(a["category"])[0] != 'C') found.push_back(p);  // C is ground vehicles
+        if (p.at.airborne && p.at.altFt >= 100 && !p.id.empty() && p.miles <= miles_ && text(a["category"])[0] != 'C') found.push_back(p);  // C is ground vehicles
       }
       std::sort(found.begin(), found.end(), [](const Plane& a, const Plane& b) { return a.miles < b.miles; });
       if (found.size() > kMostPlanes) found.resize(kMostPlanes);

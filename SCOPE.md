@@ -148,10 +148,11 @@ Confirm every endpoint, field and limit against current documentation before cod
 
 | Need | Source | Limits found |
 |---|---|---|
-| Planes overhead | adsb.fi open data: `/v2/lat/{lat}/lon/{lon}/dist/{nm}` | 1 request per second. Personal, non-commercial use only |
+| Planes overhead | adsb.fi open data: `/v3/lat/{lat}/lon/{lon}/dist/{nm}` (the v2 address is deprecated) | 1 request per second. Personal, non-commercial use only. Must credit and link adsb.fi. Up to 250 nautical miles |
 | Live position, altitude and speed of a tracked flight | adsb.fi: `/v2/callsign/{callsign}` | Same. Little or no coverage over oceans |
 | Schedule, status, gate, bags, registration, type | FlightAware AeroAPI: `/flights/{ident}` | Personal tier: $5 free a month, about $0.005 per result set, 10 result sets a minute |
-| Route of an overhead plane | adsbdb or adsb.lol `routeset` | Free. Sometimes missing or wrong, so allow "unknown" |
+| Route of a plane, without a key | adsb.lol route files: `vrs-standing-data.adsb.lol/routes/{first two letters}/{callsign}.json`, then adsbdb: `/v0/callsign/{callsign}` | Free, no key. adsb.lol's data is CC0. Often missing or out of date, so allow "unknown" |
+| Airport time zones | mwgg/Airports, stored in flash | MIT |
 | Airport weather | Open-Meteo (not yet researched) | Check terms |
 | Drive time | OSRM public server, `/route/v1/driving` | Light use, name the app, credit OSRM and OpenStreetMap |
 | Address search and place names | Nominatim, called by the phone | 1 request a second, no search-as-you-type, credit OpenStreetMap. [Usage policy](https://operations.osmfoundation.org/policies/nominatim/) |
@@ -164,8 +165,10 @@ Alternatives checked: adsb.lol allows about 500 requests a day without a key. ai
 - **Convert codes.** People type `UA2834`, but aircraft broadcast `UAL2834`. Keep an IATA to ICAO airline table. Prefer the callsign or registration AeroAPI returns, since some callsigns don't match the flight number.
 - **Save far-off flights and resolve them later.** AeroAPI may only return flights a day or two ahead.
 - **Store times in UTC.** Show departure and arrival in each airport's local time.
-- **Check free routes against the plane's position.** On 31 December 2026, adsbdb listed AAL2027 as DCA to LGA while adsb.fi had it on final approach to Chicago O'Hare. Both responses are in `test/fixtures/live/`. If the plane is nowhere near the route, show the route as unknown.
+- **Check free routes against the plane's position.** On 31 December 2026, adsbdb listed AAL2027 as DCA to LGA while adsb.fi had it on final approach to Chicago O'Hare. Both responses are in `test/fixtures/live/`. If the plane is nowhere near the route, show the route as unknown. That night, adsb.lol had a fitting route for 29 of 36 planes in the air, and adsbdb for 17. adsb.lol's `routeset` service answered with nothing, so it is not used.
 - **Request one page of results** and filter JSON while parsing.
+- **Without a key,** times are worked out from position and speed: takeoff from the distance flown, landing from the distance left. A flight run by a partner airline (UA5553 flown as SKW5553) is only found with a key, or by typing the partner's callsign.
+- **After midnight,** "today" can mean last evening's flight or the next one with that number. When one is in the air, ask which.
 
 **Polling**
 
@@ -176,9 +179,9 @@ Alternatives checked: adsb.lol allows about 500 requests a day without a key. ai
 | In the air | Every 10 minutes | Every 30 seconds |
 | Last 45 minutes | Every 5 minutes | Every 15 seconds |
 | After landing | 3 times, for gate and bags | None |
-| Nobody flying | None | Every 10 seconds |
+| Nobody flying | None | Every 10 seconds, 5 to 50 miles around home (10 by default) |
 
-A five-hour flight uses about 50 AeroAPI lookups. Enforce a monthly cap, 900 by default, which covers about 17 such trips. Count calls in flash and show usage in the web UI. Back off on errors and `429` responses.
+A five-hour flight uses about 50 AeroAPI lookups. Enforce a monthly cap, 900 by default, which covers about 17 such trips. Back off on errors and `429` responses. The count is kept in memory for now; it has to move to flash, and show in the web UI, before this runs unattended.
 
 ## Web UI
 
@@ -194,7 +197,7 @@ Browsers refuse GPS to plain `http` pages, which is what the display can serve. 
 
 **Pages**
 - **Flights:** list with route and progress. Each opens to a map, times, gate, pickup, pause and remove.
-- **Screens:** brightness, night dimming, time per screen, and a live preview of every screen with a switch.
+- **Screens:** brightness, night dimming, time per screen, and every screen with a switch and a preview below it. Overhead also has how far to look.
 - **Settings:** location and minutes to spare, airline logos, optional FlightAware key, Wi-Fi.
 - **System:** Wi-Fi, firmware version, update, restart, factory reset.
 
@@ -220,7 +223,7 @@ Browsers refuse GPS to plain `http` pages, which is what the display can serve. 
 ├── lib/render/     drawing into a 128 x 32 RGB buffer
 ├── lib/maps/       borders, airports and the map for each route
 ├── lib/app/        flights, settings, logos and the web API
-├── lib/sources/    adsb.fi, AeroAPI, routes, weather
+├── lib/sources/    adsb.fi, AeroAPI, routes, airline codes
 ├── desktop/        simulator: `make sim`, then http://localhost:8032
 ├── data/           web UI, logos, map outlines
 ├── tools/          font, logo and map converters
