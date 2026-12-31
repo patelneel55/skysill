@@ -124,8 +124,14 @@ void overhead() {
   in.from = out.to, in.to = out.from;
   CHECK(fits(out, climbing) && !fits(in, climbing));
 
-  // A new range asks again right away, and drops what is outside it.
-  CHECK(!b.source.overhead(40.744, -74.032, 5, true, b.now).known);
+  // A new range asks again right away. Until the answer comes it keeps the
+  // planes it has, except those now outside it.
+  const int asked = b.web.count("dist/");
+  up = b.source.overhead(40.744, -74.032, 20, true, b.now);
+  CHECK_EQ(b.web.count("dist/"), asked + 1);
+  CHECK(up.known);
+  CHECK_EQ(up.planes.size(), size_t{2});
+  b.source.overhead(40.744, -74.032, 5, true, b.now);
   b.web.deliver();
   up = b.source.overhead(40.744, -74.032, 5, true, b.now);
   CHECK(up.known && up.planes.empty());
@@ -139,6 +145,33 @@ void overhead() {
   CHECK(!up.known);
   CHECK(b.web.count("dist/") - before < 10);
   CHECK(!b.source.overhead(40.744, -74.032, 5, false, b.now + 9999).known);
+  CHECK(!b.source.overhead(34, -118, 5, true, b.now).known);  // moved house
+}
+
+// Every plane in range is listed. Routes come a couple at a time, nearest first,
+// so that looking up a flight never waits behind a sky full of them.
+void busySky() {
+  Bench b;
+  std::string all;
+  for (int i = 0; i < 40; i++) {
+    char s[200];
+    std::snprintf(s, sizeof s, R"(%s{"flight":"UAL%d","alt_baro":30000,"gs":450,"track":90,"lat":%f,"lon":-74.03})", i ? "," : "", 100 + i, 40.75 + i * .01);
+    all += s;
+  }
+  b.web.answers["dist/"] = {200, "{\"ac\":[" + all + "]}"};
+  b.source.overhead(40.744, -74.032, 50, true, b.now);
+  b.web.deliver();
+  CHECK_EQ(b.source.overhead(40.744, -74.032, 50, true, b.now).planes.size(), size_t{40});
+  CHECK_EQ(b.web.open.size(), size_t{2});
+  CHECK(has(b.web.open.at(0).url, "UAL100"));
+  size_t most = 0;
+  for (int i = 0; i < 100; i++) {
+    b.web.deliver();
+    b.source.overhead(40.744, -74.032, 50, true, b.now);
+    most = std::max(most, b.web.open.size());
+  }
+  CHECK(most <= 4);
+  CHECK_EQ(b.web.count("vrs-standing-data"), 40);
 }
 
 // AAL2027 on approach to O'Hare. One free list has the right route and one does not.
@@ -310,6 +343,7 @@ void staysWithinBudget() {
 int main() {
   names();
   overhead();
+  busySky();
   wrongRoutes();
   fromCruiseToLanding();
   routeCorrectedInTheAir();

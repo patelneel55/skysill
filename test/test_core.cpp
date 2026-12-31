@@ -5,6 +5,7 @@
 #include "display.h"
 #include "fixtures/people.h"
 #include "route_maps.h"
+#include "screens.h"
 
 using namespace fixtures;
 
@@ -168,6 +169,35 @@ void extrasTakeTurns() {
   CHECK_EQ(seen.size(), size_t{5});
 }
 
+// One plane at a time, for as long as the setting says, whatever comes and goes.
+void planesTakeTurns() {
+  DisplayInput in;
+  in.settings.planeSeconds = 10;
+  for (const char* n : {"A", "B", "C"}) in.overhead.push_back({n, "", "", "", 1000, 1, 0});
+  Display d;
+  // The screen has no name to ask for, so compare with each plane drawn alone.
+  const auto shown = [&](double seconds) {
+    Canvas c;
+    for (double t = 0; t < seconds - .05; t += .1) c.clear(), d.frame(in, 0, .1, c);
+    std::string found = "?";
+    for (size_t i = 0; i < in.overhead.size(); i++) {
+      bool same = true;
+      Canvas k;
+      drawOverhead(k, in.overhead, i, 10, 0);
+      for (int y = 0; y < 12; y++) for (int x = 36; x < 60; x++) for (int b = 0; b < 3; b++) same &= k.data()[(y * 128 + x) * 3 + b] == c.data()[(y * 128 + x) * 3 + b];
+      if (same) found = in.overhead[i].name;
+    }
+    return found;
+  };
+  CHECK_EQ(shown(5), "A");
+  in.overhead.insert(in.overhead.begin(), {"Z", "", "", "", 1000, 1, 0});
+  CHECK_EQ(shown(4), "A");  // a newcomer does not interrupt
+  CHECK_EQ(shown(4), "B");
+  in.overhead.erase(in.overhead.begin() + 2);  // B leaves, so C is next
+  CHECK_EQ(shown(1), "C");
+  CHECK_EQ(shown(12), "Z");
+}
+
 void maps() {
   const auto m = makeRouteMap("PHX", "EWR");
   CHECK(m != nullptr);
@@ -220,6 +250,7 @@ int main() {
   rotation();
   everyDetailComesUp();
   extrasTakeTurns();
+  planesTakeTurns();
   maps();
   wholeDay();
   CHECK_EQ(withCommas(37000), "37,000");

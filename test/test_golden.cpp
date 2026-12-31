@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
     Canvas c;
     if (screen == "flight") drawFlight(c, v[who], t);
     else if (screen == "everyone") drawEveryone(c, v.data(), count);
-    else if (screen == "overhead") drawOverhead(c, fixtures::planes(), 10, t);
+    else if (screen == "overhead") drawOverhead(c, fixtures::planes(), static_cast<size_t>(t / 4), 10, t);
     else if (screen == "map") drawMap(c, v[0]);
     else if (screen == "aircraft") drawAircraft(c, v[0], t);
     else if (screen == "deck") drawDeck(c, v[0]);

@@ -117,7 +117,7 @@ void App::wantDrive(const std::string& airport, Utc now) {
 }
 
 void App::wantLogo(const std::string& airline, Utc now) {
-  if (airline.size() != 2 || logos_.count(airline) || ownLogos_.count(airline) || !mayAsk("logo " + airline, now)) return;
+  if (airline.size() != 2 || logos_.count(airline) || !mayAsk("logo " + airline, now)) return;
   http_->get(logoUrl(airline), [this, airline](int status, const std::string& body) {
     if (auto logo = status == 200 ? logoFromPng(body) : nullptr) logos_[airline] = logo;
   });
@@ -196,8 +196,8 @@ void App::refresh(Utc now) {
     f.tailColor = airlineColor(airlineOf(f.flightNo));
     const std::string airline = airlineOf(f.flightNo);
     wantLogo(airline, now);
-    const auto own = ownLogos_.find(airline), found = logos_.find(airline);
-    f.logo = own != ownLogos_.end() ? own->second : found != logos_.end() ? found->second : nullptr;
+    const auto found = logos_.find(airline);
+    f.logo = found != logos_.end() ? found->second : nullptr;
     in_.flights.push_back(f);
   }
   // Planes overhead show when nobody is flying, so that is when to ask for them.
@@ -235,7 +235,6 @@ void App::startSetup(const std::string& setupPassword) {
   removed_.clear();
   people_.clear();
   logos_.clear();
-  ownLogos_.clear();
   setHome({});
   key_.clear();
   in_.settings = Settings{};
@@ -255,9 +254,8 @@ Response App::handle(const Request& r, Utc now) {
     return lookup(r, now);
   } else if (r.method == "GET" && r.path == "/api/preview") {
     return preview(r, now);
-  } else if (r.path == "/api/logo") {
-    out = logo(r);
-    if (r.method == "GET") return out;
+  } else if (r.method == "GET" && r.path == "/api/logo") {
+    return logo(r);
   } else if (r.method == "POST" && r.path == "/api/flights") {
     out = addFlight(r, now);
   } else if (r.method == "POST" && r.path == "/api/flight") {
@@ -349,6 +347,7 @@ Response App::changeSettings(const Request& r) {
   if (readInt(r, "nightTo", 0, 23, v)) nightTo_ = v;
   if (readInt(r, "utcOffset", -840, 840, v)) utcOffsetMin_ = v;
   if (readInt(r, "radius", 2, 50, v)) in_.settings.overheadRadiusMi = v;
+  if (readInt(r, "plane", 3, 60, v)) in_.settings.planeSeconds = v;
   if (const auto* s = find(r, "night")) night_ = isOn(*s);
   if (readInt(r, "screen", 0, static_cast<int>(Screen::Overhead), v)) {
     if (isOn(get(r, "on"))) in_.settings.disabledScreens &= ~(1u << v);
@@ -370,25 +369,10 @@ Response App::changeSettings(const Request& r) {
   return {};
 }
 
-Response App::logo(const Request& r) {
-  const std::string code = upper(trimmed(get(r, "code")));
-  if (code.size() != 2) return failure(400, "Use the airline's two-letter code, like UA.");
-  if (r.method == "GET") {
-    auto it = ownLogos_.find(code);
-    if (it == ownLogos_.end()) it = logos_.find(code);
-    if (it == logos_.end()) return failure(404, "No logo for " + code + ".");
-    return {200, "application/octet-stream", {it->second->begin(), it->second->end()}};
-  }
-  if (isOn(get(r, "remove"))) {
-    ownLogos_.erase(code);
-    return {};
-  }
-  // The phone does the resizing, so the device never has to decode an image.
-  if (r.body.size() != Logo().size()) return failure(400, "The logo has to be 24 by 24 pixels.");
-  auto logo = std::make_shared<Logo>();
-  std::copy(r.body.begin(), r.body.end(), logo->begin());
-  ownLogos_[code] = logo;
-  return {};
+Response App::logo(const Request& r) const {
+  const auto it = logos_.find(upper(trimmed(get(r, "code"))));
+  if (it == logos_.end()) return failure(404, "No logo for that airline.");
+  return {200, "application/octet-stream", {it->second->begin(), it->second->end()}};
 }
 
 // Any screen, drawn as it would look right now. Shows a made-up traveler when
@@ -443,7 +427,7 @@ Response App::preview(const Request& r, Utc now) {
     }
     default: {
       const std::vector<OverheadPlane> sample = {{"SKY202", "A320", "BOS", "ORD", 34000, 4.2, 310}, {"SKY303", "737", "JFK", "SEA", 21000, 6.5, 80}};
-      drawOverhead(c, in_.overhead.empty() ? sample : in_.overhead, in_.settings.overheadRadiusMi, t);
+      drawOverhead(c, in_.overhead.empty() ? sample : in_.overhead, 0, in_.settings.overheadRadiusMi, t);
     }
   }
   return {200, "application/octet-stream", {reinterpret_cast<const char*>(c.data()), Canvas::kBytes}};
@@ -481,7 +465,7 @@ std::string App::state(Utc now) const {
   }
   o << "],\"screens\":[";
   for (int i = 0; i < 7; i++) o << (i ? "," : "") << "{\"name\":\"" << screens[i] << "\",\"on\":" << yes(in_.settings.enabled(static_cast<Screen>(i))) << "}";
-  o << "],\"slide\":" << in_.settings.slideSeconds << ",\"radius\":" << in_.settings.overheadRadiusMi << ",\"brightness\":" << brightness_
+  o << "],\"slide\":" << in_.settings.slideSeconds << ",\"radius\":" << in_.settings.overheadRadiusMi << ",\"plane\":" << in_.settings.planeSeconds << ",\"brightness\":" << brightness_
     << ",\"night\":" << yes(night_) << ",\"nightBrightness\":" << nightBrightness_ << ",\"nightFrom\":" << nightFrom_ << ",\"nightTo\":" << nightTo_ << ",\"extra\":" << extraMin_ << ",\"drives\":{";
   bool first = true;
   for (const auto& [code, minutes] : drives_) {
@@ -490,11 +474,8 @@ std::string App::state(Utc now) const {
   }
   o << "},\"logos\":[";
   first = true;
-  std::map<std::string, bool> all;
-  for (const auto& l : logos_) all[l.first] = false;
-  for (const auto& l : ownLogos_) all[l.first] = true;
-  for (const auto& [code, own] : all) {
-    o << (first ? "" : ",") << "{\"code\":" << quoted(code) << ",\"own\":" << yes(own) << "}";
+  for (const auto& l : logos_) {
+    o << (first ? "" : ",") << quoted(l.first);
     first = false;
   }
   o << "]}";

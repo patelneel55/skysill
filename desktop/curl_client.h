@@ -1,6 +1,7 @@
 // Web requests for the simulator, through the curl command. One at a time, and
 // to any one server at most one a second, which is what the free services ask for.
 #pragma once
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -57,6 +58,8 @@ class CurlClient : public HttpClient {
     bool stop = false;
   };
 
+  static std::string serverOf(const std::string& url) { return url.substr(0, url.find('/', 8)); }
+
   static void fetch(Job& job) {
     if (job.url.find_first_of("'\\\n") != std::string::npos) return;  // it goes through a shell
     std::string command = "curl -s -m 15 --max-filesize 2000000 -A skysill-display -w '%{http_code}' ";
@@ -95,13 +98,26 @@ class CurlClient : public HttpClient {
         std::unique_lock<std::mutex> lock(s.mutex);
         s.wake.wait(lock, [&] { return s.stop || !s.todo.empty(); });
         if (s.stop) return;
-        job = std::move(s.todo.front());
-        s.todo.pop_front();
+        // The first request whose server has had its rest. One slow line must
+        // not hold up the others.
+        const auto now = std::chrono::steady_clock::now();
+        auto next = s.todo.end();
+        auto soonest = now + std::chrono::seconds(2);
+        for (auto it = s.todo.begin(); it != s.todo.end() && next == s.todo.end(); ++it) {
+          const auto l = last.find(serverOf(it->url));
+          const auto ready = l == last.end() ? now : l->second + std::chrono::milliseconds(1100);
+          if (ready <= now) next = it;
+          else soonest = std::min(soonest, ready);
+        }
+        if (next == s.todo.end()) {
+          s.wake.wait_until(lock, soonest);
+          continue;
+        }
+        job = std::move(*next);
+        s.todo.erase(next);
       }
-      const std::string server = job.url.substr(0, job.url.find('/', 8));
-      if (last.count(server)) std::this_thread::sleep_until(last[server] + std::chrono::milliseconds(1100));
       fetch(job);
-      last[server] = std::chrono::steady_clock::now();
+      last[serverOf(job.url)] = std::chrono::steady_clock::now();
       {
         std::lock_guard<std::mutex> lock(s.mutex);
         s.finished.push_back(std::move(job));

@@ -150,7 +150,7 @@ void drawEveryone(Canvas& c, const FlightView* people, int count) {
   }
 }
 
-void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, double radiusMi, double t, bool known) {
+void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, size_t shown, double radiusMi, double t, bool known) {
   constexpr double cx = 15, cy = 15.5, R = 15;
   for (int k = 0; k < 96; k++) {
     const double a = k / 96.0 * kTurn;
@@ -167,7 +167,7 @@ void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, double ra
     return;
   }
 
-  const size_t n = static_cast<size_t>(t / 4) % planes.size();
+  const size_t n = shown % planes.size();
   const double scale = 14 / radiusMi;
   for (size_t i = 0; i < planes.size(); i++) {
     const double b = (planes[i].bearing - 90) * 3.14159265358979323846 / 180;

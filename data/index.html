@@ -97,10 +97,6 @@ input[type=range]{width:100%;min-height:44px;accent-color:var(--color-action);ma
 .pair{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3)}.pair label.t{margin-bottom:0}.pair output{font-weight:700;font-variant-numeric:tabular-nums}
 .screens>li{border:0;padding:0 0 var(--s4)}.off .prev canvas{opacity:.35}
 .pick{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s3);align-items:center;padding:var(--s4) 0;border-bottom:1px solid var(--color-rule);cursor:pointer}.pick input{width:24px;height:24px;margin:0;accent-color:var(--color-action)}
-.logos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4) var(--s3);margin:var(--s4) 0}
-.logos button{display:grid;justify-items:stretch;gap:var(--s2);padding:0;border:0;min-height:0}.logos .mark{width:100%;height:auto;aspect-ratio:1;border-radius:var(--r);padding:8%}
-.edit{display:grid;grid-template-columns:128px minmax(0,1fr);gap:var(--s4);align-items:center}.edit .mark{width:128px;height:128px;padding:8px;border-radius:var(--r)}
-.file{position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}.file:focus-within{outline:3px solid var(--color-focus);outline-offset:2px}
 ol{padding:0;margin:var(--s4) 0;list-style:none;counter-reset:n}ol li{counter-increment:n;display:grid;grid-template-columns:36px minmax(0,1fr);align-items:start;padding:var(--s3) 0}ol li::before{content:counter(n);font-weight:800;font-size:21px;line-height:1.15}
 .spin{width:44px;height:44px;border:5px solid var(--color-rule);border-top-color:var(--color-ink);border-radius:50%;margin:var(--s6) auto var(--s4);animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}
 table{border-collapse:collapse;width:100%}td,th{padding:var(--s3) 0;border-bottom:1px solid var(--color-rule);text-align:left;font-weight:400}th{font-weight:700;font-size:15px;color:var(--color-ink-2)}td+td,th+th{text-align:center;width:5.5rem}td svg{margin:auto}
@@ -133,7 +129,7 @@ async function api(path, form, raw) {
   let r;
   try { r = await fetch(path, form || raw ? {method: 'POST', body: raw || new URLSearchParams(form)} : undefined); }
   catch { $('#lost').hidden = false; throw new Error('Can’t reach the display.'); }
-  $('#lost').hidden = true;
+  if (!$('#lost').hidden) { $('#lost').hidden = true; newer(); }
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || 'That didn’t work. Try again.');
   return data;
@@ -149,6 +145,16 @@ function dots(canvas, rgb, w, h) {
     g.fillStyle = `rgb(${r},${a},${b})`; g.beginPath(); g.arc((i % w + .5) * k, ((i / w | 0) + .5) * k, k * .45, 0, 7); g.fill();
   }
 }
+// An open tab can be older than the display's software. Swap it for the current
+// page after a restart or on coming back to it, unless a form is being filled in.
+async function newer() {
+  if (/^#(add|confirm|place|data|wifi)/.test(location.hash) || S?.setup !== 'done') return;
+  try {
+    const r = await fetch(location.pathname), at = Date.parse(r.headers.get('last-modified')); r.body?.cancel();
+    if (at && Math.abs(at - Date.parse(document.lastModified)) > 1500) location.reload();
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => document.hidden || newer());
 async function live() {
   if (!document.hidden) try { dots($('#led'), await pixels('/frame'), 128, 32); } catch {}
   setTimeout(live, 120);
@@ -234,11 +240,11 @@ const P = {
       <div class="pair"><label class="t" style="margin-top:var(--s3)" for="slide">Time on each screen</label><output id="slideN">${S.slide} sec</output></div><input id="slide" type="range" min="5" max="60" step="5" value="${S.slide}" data-set="slide" data-unit=" sec">
       <label class="sw"><span>Dim at night</span><input type="checkbox" role="switch" data-set="night"${S.night ? ' checked' : ''}></label>
       <div id="nightBox"${S.night ? '' : ' hidden'}><div class="row" style="flex-wrap:nowrap">${hour('nightFrom')}<span>to</span>${hour('nightTo')}</div><div class="pair"><label class="t" for="nb">Night brightness</label><output id="nbN">${S.nightBrightness ? S.nightBrightness + '%' : 'Off'}</output></div><input id="nb" type="range" min="0" max="50" step="5" value="${S.nightBrightness}" data-set="nightBrightness" data-unit="%"></div>
-      <h2>What it can show</h2><ul class="lines screens">${S.screens.map((s, i) => `<li class="${s.on ? '' : 'off'}"><label class="sw"><span>${s.name}<small>${about[i]}</small></span><input type="checkbox" role="switch" data-screen="${i}"${s.on ? ' checked' : ''}></label>${i === 6 ? `<div class="pair"><label class="t" style="margin-top:0" for="radius">How far to look</label><output id="radiusN">${S.radius} miles</output></div><input id="radius" type="range" min="5" max="50" step="5" value="${S.radius}" data-set="radius" data-unit=" miles" style="margin-bottom:var(--s3)">` : ''}<div class="prev"><canvas width="1024" height="256" data-prev="screen=${i}" role="img" aria-label="${s.name} screen"></canvas></div></li>`).join('')}</ul>`];
+      <h2>What it can show</h2><ul class="lines screens">${S.screens.map((s, i) => `<li class="${s.on ? '' : 'off'}"><label class="sw"><span>${s.name}<small>${about[i]}</small></span><input type="checkbox" role="switch" data-screen="${i}"${s.on ? ' checked' : ''}></label>${i === 6 ? `<div class="pair"><label class="t" style="margin-top:0" for="radius">How far to look</label><output id="radiusN">${S.radius} miles</output></div><input id="radius" type="range" min="5" max="50" step="5" value="${S.radius}" data-set="radius" data-unit=" miles"><div class="pair"><label class="t" style="margin-top:var(--s3)" for="plane">Time on each plane</label><output id="planeN">${S.plane} sec</output></div><input id="plane" type="range" min="5" max="60" step="5" value="${S.plane}" data-set="plane" data-unit=" sec" style="margin-bottom:var(--s3)">` : ''}<div class="prev"><canvas width="1024" height="256" data-prev="screen=${i}" role="img" aria-label="${s.name} screen"></canvas></div></li>`).join('')}</ul>`];
   },
   settings() {
     const go = (h, t, s) => `<li><a class="go" href="#${h}"><span>${t}<small>${s}</small></span>${icon.next}</a></li>`;
-    return ['Settings', `<ul class="lines">${go('place', 'Location', S.home ? esc(S.home.name) : 'Not set')}${go('logos', 'Airline logos', S.logos.length ? S.logos.map(l => l.code).join(', ') : 'Found automatically')}${go('data', 'Flight data', S.hasKey ? 'FlightAware key added' : 'Free live data')}${go('wifi', 'Wi-Fi', esc(S.wifi))}</ul>
+    return ['Settings', `<ul class="lines">${go('place', 'Location', S.home ? esc(S.home.name) : 'Not set')}${go('data', 'Flight data', S.hasKey ? 'FlightAware key added' : 'Free live data')}${go('wifi', 'Wi-Fi', esc(S.wifi))}</ul>
       <p class="q" style="margin-top:var(--s5)">This page is at ${esc(S.address)} whenever your phone is on ${esc(S.wifi)}. Place names and drive times use © OpenStreetMap contributors and OSRM. Live planes come from <a href="https://adsb.fi">adsb.fi</a>, and routes from <a href="https://adsb.lol">adsb.lol</a> and <a href="https://www.adsbdb.com">adsbdb</a>.</p>`];
   },
   place() {
@@ -249,11 +255,6 @@ const P = {
       <form id="search"><label class="t" for="q">${gps ? 'Or search' : 'Address, city or ZIP code'}</label><div class="row" style="flex-wrap:nowrap"><input id="q" autocomplete="street-address" placeholder="${gps ? 'Address, city or ZIP code' : ''}"><button style="min-height:52px">Search</button></div><p class="help" id="placeMsg" role="status"></p><ul class="lines" id="places"></ul></form>
       ${first ? '' : `<h2>Getting to the airport</h2><p class="q">Drive times are worked out from here. They don’t know about traffic, so leave some room.</p><div class="pair"><label class="t" style="margin-top:0" for="ex">Minutes to spare</label><output id="exN">${S.extra} min</output></div><input id="ex" type="range" min="0" max="60" step="5" value="${S.extra}" data-set="extra" data-unit=" min">`}
       <p class="q" style="margin-top:var(--s5)">Place names © OpenStreetMap contributors.</p>`, first ? '<span>2 of 2</span>' : '', first ? '' : '#settings'];
-  },
-  logos() {
-    return ['Airline logos', `<p style="margin-top:var(--s5)">Logos appear by themselves when you add a flight. Tap one to use your own picture.</p>
-      <div class="logos">${S.logos.map(l => `<button data-do="logo" data-code="${l.code}"><canvas class="mark" width="240" height="240" data-logo="${l.code}" role="img" aria-label="${l.code} logo"></canvas><span>${l.code}</span></button>`).join('')}</div>
-      <div id="logoEdit" hidden><h2 id="logoTitle"></h2><div class="edit"><canvas class="mark" id="logoPrev" width="240" height="240" role="img" aria-label="Logo as it will look"></canvas><div><label class="btn file">Choose picture<input type="file" id="logoFile" accept="image/*"></label><label class="t" for="logoZoom">Size</label><input id="logoZoom" type="range" min="50" max="200" value="100" disabled></div></div><p class="help" id="logoMsg" role="status">Simple shapes read best.</p><button class="main" data-do="savelogo" id="logoSave" disabled>Save logo</button><button class="plain" data-do="unlogo" id="logoReset" style="width:100%">Go back to the automatic one</button></div>`, '', '#settings'];
   },
   data() {
     const rows = [['Live map, altitude and speed', 1], ['Time left, estimated', 1], ['Departure times', 0], ['Delays and cancellations', 0], ['Gates and bags', 0]];
@@ -285,7 +286,7 @@ function render(force) {
   if (page === 'wifi' && !nets) scan();
   if (page === 'wifi' && S.wifiFailed && !joining) joining = S.wifi;
   $('#nav').hidden = S.setup !== 'done';
-  const tab = {flight: 'flights', add: 'flights', confirm: 'flights', place: 'settings', logos: 'settings', data: 'settings', wifi: 'settings'}[page] || page;
+  const tab = {flight: 'flights', add: 'flights', confirm: 'flights', place: 'settings', data: 'settings', wifi: 'settings'}[page] || page;
   $$('#nav a').forEach(a => a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const [title, body, side = '', back = ''] = P[page](arg), whole = title + body;
   if (whole === shown && !force) return;
@@ -321,34 +322,6 @@ async function handedBack() {
   here = {name: await nameOf(m[1], m[2]), lat: m[1], lon: m[2]}; render(true);
 }
 
-/* ---- logos: resized here, so the display only stores 24 by 24 pixels ---- */
-let art = null, ink = null, logoCode = '';
-function drawLogo() {
-  const n = 24, make = (w, h) => Object.assign(document.createElement('canvas'), {width: w, height: h}), c = make(n, n), g = c.getContext('2d', {willReadFrequently: true});
-  g.fillStyle = 'black'; g.fillRect(0, 0, n, n);
-  const k = Math.min(n / art.width, n / art.height) * $('#logoZoom').value / 100, w = art.width * k, h = art.height * k;
-  let src = art;
-  while (src.width > w * 2 && src.width > 2) { const t = make(Math.max(1, src.width >> 1), Math.max(1, src.height >> 1)); t.getContext('2d').drawImage(src, 0, 0, t.width, t.height); src = t; }
-  g.imageSmoothingQuality = 'high'; g.drawImage(src, (n - w) / 2, (n - h) / 2, w, h);
-  const d = g.getImageData(0, 0, n, n).data; ink = new Uint8Array(n * n * 3);
-  for (let i = 0; i < n * n; i++) ink.set(d.subarray(i * 4, i * 4 + 3), i * 3);
-  dots($('#logoPrev'), ink, n, n);
-}
-function openLogo(file) {
-  const img = new Image(), url = URL.createObjectURL(file), bad = t => say('#logoMsg', t, true);
-  img.onload = () => {
-    const s = Math.min(1, 600 / Math.max(img.naturalWidth || 400, img.naturalHeight || 400)), w = Math.max(1, Math.round((img.naturalWidth || 400) * s)), h = Math.max(1, Math.round((img.naturalHeight || 400) * s));
-    const c = Object.assign(document.createElement('canvas'), {width: w, height: h}), g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
-    const d = g.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 16) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    if (x1 < 0) return bad('That picture is completely transparent.');
-    art = Object.assign(document.createElement('canvas'), {width: x1 - x0 + 1, height: y1 - y0 + 1}); art.getContext('2d').drawImage(c, -x0, -y0);
-    $('#logoZoom').disabled = $('#logoSave').disabled = false; $('#logoZoom').value = 100; say('#logoMsg', 'Simple shapes read best.'); drawLogo();
-  };
-  img.onerror = () => bad('This browser can’t open that file. Try a PNG or JPEG.');
-  img.src = url;
-}
-
 /* ---- events ---- */
 const person = () => ($('#who').value.trim() || $('#people [aria-pressed=true]')?.dataset.person || '').toUpperCase();
 view.addEventListener('click', async e => {
@@ -369,15 +342,12 @@ view.addEventListener('click', async e => {
     if (what === 'here') return await setPlace(here);
     if (what === 'rescan') return await scan();
     if (what === 'unkey') await save({key: ''});
-    if (what === 'logo') { logoCode = b.dataset.code; b.disabled = false; const own = S.logos.find(l => l.code === logoCode)?.own; $('#logoEdit').hidden = false; $('#logoTitle').textContent = `${logoCode} logo`; $('#logoReset').hidden = !own; $('#logoSave').disabled = $('#logoZoom').disabled = true; pixels('/api/logo?code=' + logoCode).then(p => dots($('#logoPrev'), p, 24, 24)); $('#logoEdit').scrollIntoView({block: 'center'}); return; }
-    if (what === 'unlogo') S = await api(`/api/logo?code=${logoCode}&remove=1`, {x: 1});
-    if (what === 'savelogo') S = await api('/api/logo?code=' + encodeURIComponent(logoCode), null, new Blob([ink]));
     if (what === 'track') {
       await save({person: draft.person, flight: found.flight, date: found.date, key: found.matches[draft.at || 0]?.key || '', pickup: draft.pick ? 1 : 0}, '/api/flights');
       draft = {}; found = null; return go('#flights');
     }
     render(true);
-  } catch (err) { b.disabled = false; say({track: '#addMsg', savelogo: '#logoMsg', gps: '#placeMsg', here: '#placeMsg'}[what] || '#keyMsg', err.message, true); }
+  } catch (err) { b.disabled = false; say({track: '#addMsg', gps: '#placeMsg', here: '#placeMsg'}[what] || '#keyMsg', err.message, true); }
 });
 view.addEventListener('submit', async e => {
   e.preventDefault();
@@ -412,14 +382,12 @@ view.addEventListener('submit', async e => {
 view.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'who') $$('#people button').forEach(x => x.setAttribute('aria-pressed', 'false'));
-  if (t.id === 'logoZoom' && art) drawLogo();
   if (t.type === 'range' && t.dataset.set) { $(`#${t.id}N`).textContent = t.dataset.set === 'nightBrightness' && t.value === '0' ? 'Off' : t.value + t.dataset.unit; clearTimeout(t.wait); t.wait = setTimeout(() => save({[t.dataset.set]: t.value}).then(() => t.id === 'radius' && paint()).catch(() => {}), 80); }
 });
 view.addEventListener('change', async e => {
   const t = e.target;
   try {
-    if (t.id === 'logoFile' && t.files[0]) openLogo(t.files[0]);
-    else if (t.id === 'showPass') $('#pass').type = t.checked ? 'text' : 'password';
+    if (t.id === 'showPass') $('#pass').type = t.checked ? 'text' : 'password';
     else if (t.id === 'pick') draft.pick = t.checked;
     else if (t.name === 'match') { draft.at = +t.value; render(true); }
     else if (t.dataset.screen) { await save({screen: t.dataset.screen, on: t.checked ? 1 : 0}); t.closest('li').classList.toggle('off', !t.checked); }
@@ -427,13 +395,13 @@ view.addEventListener('change', async e => {
     else if (t.dataset.set && t.type !== 'range') { await save({[t.dataset.set]: t.type === 'checkbox' ? (t.checked ? 1 : 0) : t.value, utcOffset: -new Date().getTimezoneOffset()}); if (t.dataset.set === 'night') $('#nightBox').hidden = !t.checked; }
   } catch { if (t.type === 'checkbox') t.checked = !t.checked; }
 });
-addEventListener('hashchange', () => { handedBack(); art = null; render(true); scrollTo(0, 0); });
+addEventListener('hashchange', () => { handedBack(); render(true); scrollTo(0, 0); });
 async function poll() {
   const stage = S && S.setup + S.wifiFailed, logos = S && JSON.stringify(S.logos);
   try {
     S = await api('/api/state');
     render(stage !== S.setup + S.wifiFailed);
-    if (logos !== JSON.stringify(S.logos)) location.hash === '#logos' && $('#logoEdit')?.hidden ? render(true) : paint();
+    if (logos !== JSON.stringify(S.logos)) paint();
   } catch {}
   setTimeout(poll, S?.setup === 'connecting' ? 700 : 2000);
 }

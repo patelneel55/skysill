@@ -5,11 +5,13 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
 #include <csignal>
+#include <ctime>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -150,6 +152,15 @@ Response page(const char* file) {
   return r;
 }
 
+// Lets an open page notice that it is out of date.
+std::string lastModified(const char* file) {
+  struct stat s {};
+  if (stat(file, &s)) return "";
+  char text[64];
+  std::strftime(text, sizeof text, "\r\nLast-Modified: %a, %d %b %Y %H:%M:%S GMT", std::gmtime(&s.st_mtime));
+  return text;
+}
+
 std::string respond(std::unique_ptr<World>& world, const std::string& raw, size_t headEnd) {
   Request q;
   std::istringstream in(raw);
@@ -158,12 +169,12 @@ std::string respond(std::unique_ptr<World>& world, const std::string& raw, size_
   const size_t mark = target.find('?');
   q.path = target.substr(0, mark);
   if (mark != std::string::npos) readParams(target.substr(mark + 1), q.params);
-  q.body = raw.substr(headEnd);
-  if (raw.substr(0, headEnd).find("application/x-www-form-urlencoded") != std::string::npos) readParams(q.body, q.params);
+  if (raw.substr(0, headEnd).find("application/x-www-form-urlencoded") != std::string::npos) readParams(raw.substr(headEnd), q.params);
 
   Response r{404, "application/json", "{}"};
+  std::string extra;
   if (q.method == "GET" && q.path == "/") r = page("desktop/sim.html");
-  else if (q.method == "GET" && q.path == "/device") r = page("data/index.html");
+  else if (q.method == "GET" && q.path == "/device") r = page("data/index.html"), extra = lastModified("data/index.html");
   else if (q.method == "GET" && q.path == "/locate") r = page("web/locate.html");
   else if (q.method == "GET" && q.path == "/overpass.woff2") r = page("data/overpass.woff2"), r.type = "font/woff2";
   else if (q.method == "GET" && q.path == "/frame") r = {200, "application/octet-stream", world->pixels()};
@@ -183,7 +194,7 @@ std::string respond(std::unique_ptr<World>& world, const std::string& raw, size_
     r = world->app().handle(q, world->now());
   }
   return "HTTP/1.1 " + std::to_string(r.status) + (r.status == 200 ? " OK" : " Error") + "\r\nContent-Type: " + r.type + "\r\nContent-Length: " +
-         std::to_string(r.body.size()) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + r.body;
+         std::to_string(r.body.size()) + extra + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + r.body;
 }
 
 struct Client {

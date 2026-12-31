@@ -13,7 +13,7 @@
 namespace {
 constexpr int kPatience = 60;  // seconds until an unanswered request counts as lost
 constexpr int kMinute = 60, kHour = 3600, kDay = 86400;
-constexpr size_t kMostPlanes = 8;
+constexpr size_t kMostPlanes = 100;  // only to bound memory
 const char* const kAdsb = "https://opendata.adsb.fi/api/";
 const char* const kAeroApi = "https://aeroapi.flightaware.com/aeroapi/flights/";
 
@@ -223,12 +223,16 @@ LiveSource::Sighting& LiveSource::look(const std::string& callsign, int everySec
 Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted, Utc now) {
   clock_ = now;
   if (!wanted) return {};
+  if (lat != lat_ || lon != lon_) {
+    planes_.clear();
+    areaAnswered_ = 0;
+  }
   if (lat != lat_ || lon != lon_ || miles != miles_) {
     lat_ = lat, lon_ = lon, miles_ = miles;
     areaVersion_++;
-    areaAsked_ = areaAnswered_ = 0;
+    areaAsked_ = 0;
     areaWaiting_ = false;
-    planes_.clear();
+    planes_.erase(std::remove_if(planes_.begin(), planes_.end(), [&](const Plane& p) { return p.miles > miles; }), planes_.end());
   }
   if (now - areaAsked_ >= (areaWaiting_ ? kPatience : 10)) {
     // The address in the request is rounded to about half a mile, which is all
@@ -265,12 +269,16 @@ Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted,
     if (sent) areaWaiting_ = true, areaAsked_ = now;
   }
 
-  if (routes_.size() > 100)  // planes that passed by long ago
+  if (routes_.size() > 3 * kMostPlanes)  // planes that passed by long ago
     for (auto it = routes_.begin(); it != routes_.end();) it = now - it->second.at > kHour ? routes_.erase(it) : std::next(it);
 
   Overhead out;
   out.known = areaAnswered_ && now - areaAnswered_ < kPatience;
   if (!out.known) return out;
+  // Ask for routes a couple at a time, in the order the planes are shown. A
+  // full sky would otherwise hold up everything else.
+  int asking = 0;
+  for (const auto& r : routes_) asking += (r.second.askedFirst && !r.second.gotFirst) || (r.second.askedSecond && !r.second.gotSecond);
   for (const Plane& p : planes_) {
     OverheadPlane o;
     o.name = flightNumberOf(p.id);
@@ -278,7 +286,11 @@ Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted,
     o.altFt = p.at.altFt, o.distanceMi = p.miles, o.bearing = p.bearing;
     bool done;
     const bool scheduled = p.callsign.size() > 3 && std::isalpha(p.callsign[1]) && std::isalpha(p.callsign[2]) && p.callsign != plain(p.at.registration);
-    if (const Leg* l = scheduled ? legFor(p.callsign, p.at, done) : nullptr) o.origin = l->from.code, o.dest = l->to.code;
+    if (scheduled && (asking < 2 || routes_.count(p.callsign))) {
+      const bool isNew = !routes_.count(p.callsign);
+      if (const Leg* l = legFor(p.callsign, p.at, done)) o.origin = l->from.code, o.dest = l->to.code;
+      asking += isNew;
+    }
     out.planes.push_back(o);
   }
   return out;

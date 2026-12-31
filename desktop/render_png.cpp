@@ -26,8 +26,8 @@ int main(int argc, char** argv) {
     const FlightView all[] = {view(0, .4), view(1, .4), view(2, .4)};
     drawEveryone(c, all, 3);
   });
-  save("overhead", [&](Canvas& c) { drawOverhead(c, fixtures::planes(), 10, 1); });
-  save("overhead_empty", [&](Canvas& c) { drawOverhead(c, {}, 10, 1); });
+  save("overhead", [&](Canvas& c) { drawOverhead(c, fixtures::planes(), 0, 10, 1); });
+  save("overhead_empty", [&](Canvas& c) { drawOverhead(c, {}, 0, 10, 1); });
   save("alert_cancelled", [&](Canvas& c) {
     auto f = fixtures::stories(0)[0];
     f.cancelled = true;

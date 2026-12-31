@@ -13,10 +13,8 @@ struct Device {
   App app{source};
   Utc now = kNow;
   Device() { app.setKey("sample"); }
-  Response get(const std::string& path, std::map<std::string, std::string> p = {}) { return app.handle({"GET", path, std::move(p), ""}, now); }
-  Response post(const std::string& path, std::map<std::string, std::string> p, std::string body = "") {
-    return app.handle({"POST", path, std::move(p), std::move(body)}, now);
-  }
+  Response get(const std::string& path, std::map<std::string, std::string> p = {}) { return app.handle({"GET", path, std::move(p)}, now); }
+  Response post(const std::string& path, std::map<std::string, std::string> p) { return app.handle({"POST", path, std::move(p)}, now); }
   std::string keyOf(const std::string& flight, const std::string& date) { return source.lookup(flight, date, now).matches.at(0).key; }
   Response track(const std::string& who, const std::string& flight, std::map<std::string, std::string> more = {}) {
     more.insert({{"person", who}, {"flight", flight}, {"date", "2026-12-26"}, {"key", keyOf(flight, "2026-12-26")}});
@@ -64,7 +62,7 @@ void pickup() {
   SampleSource source;
   App app(source, &web);
   app.setKey("sample");
-  const auto post = [&](const std::string& path, std::map<std::string, std::string> p) { return app.handle({"POST", path, std::move(p), ""}, kNow); };
+  const auto post = [&](const std::string& path, std::map<std::string, std::string> p) { return app.handle({"POST", path, std::move(p)}, kNow); };
   const auto leave = [&] { return app.input().flights[0].driveMin; };
   post("/api/flights", {{"person", "Neel"}, {"flight", "UA2834"}, {"date", "2026-12-26"}, {"key", source.lookup("UA2834", "2026-12-26", kNow).matches[0].key}, {"pickup", "1"}});
   CHECK_EQ(leave(), -1);  // no location yet: no Pickup screen
@@ -77,6 +75,7 @@ void pickup() {
   for (auto& a : web.asked) if (has(a.first, "osrm")) a.second(200, kRoute);
   post("/api/settings", {{"extra", "15"}});
   CHECK_EQ(leave(), 20 + 15);
+  CHECK_EQ(app.handle({"GET", "/api/logo", {{"code", "UA"}}}, kNow).status, 404);  // the plain tail until one arrives
 
   post("/api/settings", {{"home", "Princeton"}, {"lat", "40.357"}, {"lon", "-74.667"}});
   CHECK_EQ(web.count("osrm"), 2);
@@ -146,23 +145,18 @@ void savedForLater() {
   CHECK(d.app.entries()[1].key.empty() && d.app.entries()[1].choose);  // two flights share the number
 }
 
-void settingsAndLogos() {
+void settings() {
   Device d;
   d.track("Maya", "AS386");
-  d.post("/api/settings", {{"slide", "8"}, {"screen", "1"}, {"on", "0"}});
+  d.post("/api/settings", {{"slide", "8"}, {"plane", "15"}, {"radius", "25"}, {"screen", "1"}, {"on", "0"}});
   CHECK_EQ(d.app.input().settings.slideSeconds, 8.0);
+  CHECK_EQ(d.app.input().settings.planeSeconds, 15.0);
+  CHECK_EQ(d.app.input().settings.overheadRadiusMi, 25.0);
   CHECK(!d.app.input().settings.enabled(Screen::Map));
   CHECK_EQ(d.app.brightness(), .8);
   d.post("/api/settings", {{"night", "1"}, {"nightFrom", "13"}, {"nightTo", "14"}, {"nightBrightness", "10"}, {"utcOffset", "-300"}});
   CHECK_EQ(d.app.brightness(), .1);  // it is 1:17 pm
 
-  CHECK_EQ(d.post("/api/logo", {{"code", "AS"}}, "too short").status, 400);
-  const std::string pixels(24 * 24 * 3, '\x40');
-  CHECK_EQ(d.post("/api/logo", {{"code", "as"}}, pixels).status, 200);
-  CHECK(d.app.input().flights[0].logo != nullptr);
-  CHECK(d.get("/api/logo", {{"code", "AS"}}).body == pixels);
-  d.post("/api/logo", {{"code", "AS"}, {"remove", "1"}});
-  CHECK(d.app.input().flights[0].logo == nullptr);
   CHECK_EQ(d.get("/api/nothing").status, 404);
 
   // The key goes in and never comes back out.
@@ -192,7 +186,7 @@ int main() {
   addAndRemove();
   pickup();
   savedForLater();
-  settingsAndLogos();
+  settings();
   firstTime();
   logosFromTheWeb();
   withoutKey();

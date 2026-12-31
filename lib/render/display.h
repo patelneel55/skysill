@@ -23,7 +23,11 @@ class Display {
 
  private:
   void refresh(const DisplayInput&, Utc now);
+  size_t planeShown(const std::vector<OverheadPlane>&, double seconds, double dt);
 
   Rotator rotator_;
   std::vector<FlightView> active_, alerts_;
+  std::string plane_;  // the one overhead being described
+  size_t planeIndex_ = 0;
+  double planeTime_ = 0;
 };

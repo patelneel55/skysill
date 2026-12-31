@@ -20,7 +20,8 @@ Written 31 December 2026. Prices, API limits and terms below were looked up arou
 - With several people, each gets their Flight screen plus one extra that changes every time around.
 - Pickup appears only when someone is being picked up and there is a drive time, either set for that airport or worked out from the home location.
 - Drive times come from OpenStreetMap routing, plus a "minutes to spare" setting because it knows nothing about traffic.
-- Airline logos are fetched and turned into pixels automatically. A user's own picture replaces them.
+- Airline logos are fetched and turned into pixels automatically. There is nothing to set.
+- Overhead goes through every plane in range, 10 seconds each. Range and time are settings.
 - A FlightAware key is optional. Without one, flights are followed from live ADS-B once they are in the air.
 - No scraping of FlightAware. Its terms allow the website only through a browser operated by a person.
 
@@ -197,8 +198,8 @@ Browsers refuse GPS to plain `http` pages, which is what the display can serve. 
 
 **Pages**
 - **Flights:** list with route and progress. Each opens to a map, times, gate, pickup, pause and remove.
-- **Screens:** brightness, night dimming, time per screen, and every screen with a switch and a preview below it. Overhead also has how far to look.
-- **Settings:** location and minutes to spare, airline logos, optional FlightAware key, Wi-Fi.
+- **Screens:** brightness, night dimming, time per screen, and every screen with a switch and a preview below it. Overhead also has how far to look and the time on each plane.
+- **Settings:** location and minutes to spare, optional FlightAware key, Wi-Fi.
 - **System:** Wi-Fi, firmware version, update, restart, factory reset.
 
 **Security**

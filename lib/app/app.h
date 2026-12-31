@@ -21,7 +21,6 @@ constexpr const char* kLocateUrl = "";
 struct Request {
   std::string method, path;
   std::map<std::string, std::string> params;  // query string and form fields together
-  std::string body;                           // raw, for logos
 };
 struct Response {
   int status = 200;
@@ -83,7 +82,7 @@ class App {
   Response addFlight(const Request&, Utc now);
   Response changeFlight(const Request&);
   Response changeSettings(const Request&);
-  Response logo(const Request&);
+  Response logo(const Request&) const;
   Response preview(const Request&, Utc now);
   void wantDrive(const std::string& airport, Utc now);
   void wantLogo(const std::string& airline, Utc now);
@@ -98,7 +97,7 @@ class App {
   std::vector<std::string> people_;
   std::map<std::string, int> drives_;  // from `home_`, by airport
   int homeVersion_ = 0;
-  std::map<std::string, std::shared_ptr<const Logo>> logos_, ownLogos_;
+  std::map<std::string, std::shared_ptr<const Logo>> logos_;
   Place home_;
   DisplayInput in_;
   Display display_;
