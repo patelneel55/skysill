@@ -138,6 +138,7 @@ void App::resolve(Entry& e, const FlightMatch& m) {
   f.flightNo = m.flightNo;
   f.callsign = m.callsign;
   f.type = m.type;
+  f.shape = m.shape;
   f.registration = m.registration;
   f.origin = m.origin;
   f.dest = m.dest;

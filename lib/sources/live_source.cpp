@@ -410,7 +410,7 @@ LookupResult LiveSource::paidLookup(const std::string& flightNo, const std::stri
       if (m.key.empty() || m.key == last || !findAirport(m.origin, a) || m.dest.empty()) continue;  // a diversion repeats the id
       last = m.key;
       m.flightNo = flightNo, m.callsign = callsignIn(f);
-      m.type = aircraftName(text(f["aircraft_type"])), m.registration = text(f["registration"]);
+      m.type = aircraftName(text(f["aircraft_type"])), m.shape = aircraftShape(text(f["aircraft_type"])), m.registration = text(f["registration"]);
       m.originZone = text(f["origin"]["timezone"]), m.destZone = text(f["destination"]["timezone"]);
       m.dep = either(timeOf(f["scheduled_out"]), timeOf(f["scheduled_off"]));
       m.arr = either(timeOf(f["scheduled_in"]), timeOf(f["scheduled_on"]));
@@ -486,7 +486,7 @@ void LiveSource::askSchedule(const std::string& key, Track& t) {
     if (k.gate.empty() && !text(f["terminal_destination"]).empty()) k.gate = "T" + text(f["terminal_destination"]);
     k.bags = text(f["baggage_claim"]);
     if (!text(f["registration"]).empty()) k.registration = text(f["registration"]);
-    if (!text(f["aircraft_type"]).empty()) k.type = aircraftName(text(f["aircraft_type"]));
+    if (const std::string code = text(f["aircraft_type"]); !code.empty()) k.type = aircraftName(code), k.shape = aircraftShape(code);
     if (const std::string c = callsignIn(f); !c.empty()) k.callsign = c;
     k.updatedAt = clock_;
   }, key_);
@@ -532,7 +532,7 @@ void LiveSource::follow(Track& t) {
       }
       t.placed = true;
       if (!t.paid || k.registration.empty()) k.registration = p.registration;
-      if (!t.paid || k.type.empty()) k.type = aircraftName(p.type);
+      if (!t.paid || k.type.empty()) k.type = aircraftName(p.type), k.shape = aircraftShape(p.type);
       k.liveAltFt = p.altFt, k.liveSpeedMph = p.speedMph;
       t.lastSeen = s.answered, t.milesLeft = left, t.lastAltFt = p.altFt;
     } else if (p.onGround && t.placed && !t.paid && milesTo(t.leg.to, p) < 8) {
@@ -561,7 +561,7 @@ void LiveSource::refresh(const std::string& key, TrackedFlight& f, Utc now) {
   follow(t);
 
   const TrackedFlight& k = t.known;
-  f.callsign = k.callsign, f.registration = k.registration, f.type = k.type, f.origin = k.origin, f.dest = k.dest;
+  f.callsign = k.callsign, f.registration = k.registration, f.type = k.type, f.shape = k.shape, f.origin = k.origin, f.dest = k.dest;
   f.schedDep = k.schedDep, f.estDep = k.estDep, f.actDep = k.actDep;
   f.schedArr = k.schedArr, f.estArr = k.estArr, f.actArr = k.actArr;
   f.gate = k.gate, f.bags = k.bags;

@@ -2,6 +2,8 @@
 #pragma once
 #include <string>
 
+#include "flight.h"
+
 // "UAL2834" -> "UA2834". Callsigns that are not a plain flight number, such as
 // "EZY53RA" or "N509CQ", and airlines not in the table come back unchanged.
 std::string flightNumberOf(const std::string& callsign);
@@ -14,3 +16,6 @@ std::string airlineOf(const std::string& flightNumber);
 
 // "B39M" -> "737 MAX 9", 9 letters at most. Unknown codes come back unchanged.
 std::string aircraftName(const std::string& typeCode);
+
+// Which drawing looks most like it. Narrow for codes that are not listed.
+AircraftShape aircraftShape(const std::string& typeCode);

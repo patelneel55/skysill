@@ -94,6 +94,15 @@ void names() {
   CHECK_EQ(airlineOf("UAL2834"), "UA");
   CHECK_EQ(aircraftName("B39M"), "737 MAX 9");
   CHECK_EQ(aircraftName("ZZZZ"), "ZZZZ");
+  CHECK(aircraftShape("B738") == AircraftShape::Narrow);
+  CHECK(aircraftShape("A21N") == AircraftShape::NarrowLong);
+  CHECK(aircraftShape("E75L") == AircraftShape::NarrowShort);
+  CHECK(aircraftShape("B77W") == AircraftShape::Wide);
+  CHECK(aircraftShape("AT76") == AircraftShape::Turboprop);
+  CHECK(aircraftShape("CRJ9") == AircraftShape::RearJet);
+  CHECK(aircraftShape("B748") == AircraftShape::Jumbo747);
+  CHECK(aircraftShape("A388") == AircraftShape::A380);
+  for (const char* unknown : {"", " ", "ZZZZ", "A3"}) CHECK(aircraftShape(unknown) == AircraftShape::Narrow);
   CHECK_EQ(writeTime(readTime("2028-02-29T23:59:58Z")), "2028-02-29T23:59:58Z");
   CHECK_EQ(readTime("soon"), Utc{0});
 }
@@ -215,6 +224,7 @@ void fromCruiseToLanding() {
   CHECK(v.airborne() && !v.estimated && !v.stale);
   CHECK(v.minutesLeft > 80 && v.minutesLeft < 115);
   CHECK_EQ(f.type, "757-200");
+  CHECK(v.shape == AircraftShape::NarrowLong);
   CHECK_EQ(f.schedArr, Utc{0});
 
   // Nobody hears it for a while: keep counting down, and say the height is a guess.

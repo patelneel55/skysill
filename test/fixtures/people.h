@@ -47,6 +47,8 @@ inline std::vector<TrackedFlight> stories(double p) {
       story(1, "NEEL", "UA2834", "UAL2834", "737 MAX 9", "N47434", "PHX", "EWR", kNeelDeparture, kNeelMinutes, -20, 0xff5a4d),
       story(2, "MAYA", "AS386", "ASA386", "737-900", "N000AS", "SEA", "BOS", departed(p * .9 + .18 > 1 ? 1 : p * .9 + .18, 292), 292, 0, 0x28a99a),
       story(3, "ARJUN", "BA117", "BAW117", "777-200", "G-SAMP", "LHR", "JFK", departed(p * .62, 460), 460, 35, 0x4a78ff)};
+  all[0].shape = all[1].shape = AircraftShape::NarrowLong;
+  all[2].shape = AircraftShape::Wide;
   all[0].map = std::make_shared<RouteMap>(kPhxEwr);
   all[0].gate = "C112";
   all[0].bags = "6";

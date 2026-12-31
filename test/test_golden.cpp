@@ -27,6 +27,7 @@ int main(int argc, char** argv) {
 
     std::vector<FlightView> v;
     for (const auto& f : fixtures::stories(p)) v.push_back(makeView(fixtures::observe(f, fixtures::timeAt(p)), fixtures::timeAt(p)));
+    v[0].shape = AircraftShape::Narrow;  // simulator.html has one drawing for every type
     Canvas c;
     if (screen == "flight") drawFlight(c, v[who], t);
     else if (screen == "everyone") drawEveryone(c, v.data(), count);

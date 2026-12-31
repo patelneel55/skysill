@@ -39,6 +39,21 @@ constexpr Pair kAircraft[] = {
     {"E145", "ERJ-145"}, {"E170", "E170"}, {"E190", "E190"}, {"E195", "E195"}, {"E290", "E190-E2"}, {"E295", "E195-E2"},
     {"E75L", "E175"}, {"E75S", "E175"}, {"MD11", "MD-11"}, {"PC12", "PILATUS12"}};
 
+// Everything else is drawn as a standard narrow-body.
+struct ShapeCodes {
+  AircraftShape shape;
+  const char* codes;
+};
+constexpr ShapeCodes kShapes[] = {
+    {AircraftShape::NarrowLong, "A321 A21N B739 B39M B3XM B752 B753"},
+    {AircraftShape::NarrowShort, "E170 E75L E75S E190 E195 E290 E295"},
+    {AircraftShape::Wide, "A306 A30B A310 A332 A333 A337 A338 A339 A342 A343 A345 A346 A359 A35K B762 B763 B764 B772 B77L B773 B77W B778 B779 "
+                          "B788 B789 B78X DC10 MD11"},
+    {AircraftShape::Turboprop, "AT43 AT45 AT46 AT72 AT73 AT75 AT76 DH8A DH8B DH8C DH8D SF34 SB20 F50 E120 D328 JS41"},
+    {AircraftShape::RearJet, "CRJ1 CRJ2 CRJ7 CRJ9 CRJX E135 E145 E45X B712 MD81 MD82 MD83 MD87 MD88 MD90 F70 F100"},
+    {AircraftShape::Jumbo747, "B741 B742 B743 B744 B748 B74S BLCF"},
+    {AircraftShape::A380, "A388"}};
+
 template <size_t N>
 const char* textFor(const Pair (&rows)[N], const std::string& code) {
   for (const auto& r : rows) if (code == r.icao) return r.text;
@@ -71,4 +86,11 @@ std::string airlineOf(const std::string& n) {
 std::string aircraftName(const std::string& code) {
   const char* name = textFor(kAircraft, code);
   return name ? name : code;
+}
+
+AircraftShape aircraftShape(const std::string& code) {
+  if (code.empty()) return AircraftShape::Narrow;
+  for (const auto& s : kShapes)
+    if ((std::string(" ") + s.codes + " ").find(" " + code + " ") != std::string::npos) return s.shape;
+  return AircraftShape::Narrow;
 }

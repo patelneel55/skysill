@@ -117,6 +117,119 @@ std::string compact(int m, const char* unit) {
   const std::string mm = std::to_string(m % 60);
   return std::to_string(m / 60) + "H" + (mm.size() < 2 ? "0" : "") + mm;
 }
+
+// The last column each drawing reaches, counted from its tail.
+int shapeLength(AircraftShape s) {
+  switch (s) {
+    case AircraftShape::Narrow: return 63;
+    case AircraftShape::NarrowLong: return 74;
+    case AircraftShape::NarrowShort: return 52;
+    case AircraftShape::Wide: return 75;
+    case AircraftShape::Turboprop: return 55;
+    case AircraftShape::RearJet: return 60;
+    case AircraftShape::Jumbo747:
+    case AircraftShape::A380: return 76;
+  }
+  return 63;
+}
+
+// Side views, nose to the right. `bob` moves the plane up or down a row.
+void drawShape(Canvas& c, AircraftShape shape, int X, int bob, double t, Rgb tail) {
+  constexpr Rgb kBody = 0xe8edf6, kWing = 0x9aa6bd, kDarkWing = 0x74819b, kEngine = 0xaab5c9, kLightEngine = 0xc3cddf;
+  constexpr Rgb kIntake = 0x5b657b, kCockpit = 0x1b3d70;
+  const auto windows = [&](int from, int to, int y) { for (int x = from; x < to; x += 2) c.px(X + x, y, 0x5479b5); };
+  const auto engine = [&](int x, int y, int w, int h, Rgb color) {
+    c.rect(x, y, w, h, color);
+    c.rect(x + w - 1, y, 1, h, kIntake);
+    c.rect(x - 1, y + 1, 1, h - 2, kIntake);
+  };
+  int beaconX = X, beaconY = 0;
+  switch (shape) {
+    case AircraftShape::Narrow:
+    case AircraftShape::NarrowLong:
+    case AircraftShape::NarrowShort: {
+      constexpr double k = .56;
+      const int Y = 9 + bob;
+      const int extra = shapeLength(shape) - 63, wing = X + (extra > 0 ? (extra + 1) / 2 : extra / 2);
+      const double e = extra / k;
+      polygon(c, {{3, 13}, {0, 0}, {9, 0}, {24, 13}}, k, X, Y, tail);
+      polygon(c, {{0, 12}, {14, 12}, {100 + e, 12}, {106 + e, 14}, {113 + e, 18}, {110 + e, 21}, {104 + e, 23}, {36, 23}, {14, 18}}, k, X, Y, kBody);
+      polygon(c, {{50, 20}, {68, 20}, {46, 32}, {37, 32}}, k, wing, Y, kWing);
+      polygon(c, {{56, 24}, {71, 24}, {71, 30}, {56, 30}}, k, wing, Y, kEngine);
+      windows(12, 54 + extra, Y + 8);
+      c.rect(X + 58 + extra, Y + 8, 2, 1, kCockpit);
+      beaconX = wing + 30, beaconY = Y + 6;
+      break;
+    }
+    case AircraftShape::Wide: {
+      const int Y = 3 + bob;
+      polygon(c, {{2, 10}, {0, 0}, {7, 0}, {18, 10}}, 1, X, Y, tail);
+      polygon(c, {{0, 9}, {65, 9}, {70, 10.6}, {73, 12.6}, {75, 15}, {73.5, 17}, {68, 19}, {24, 19}, {9, 15}}, 1, X, Y, kBody);
+      polygon(c, {{31, 16}, {46, 16}, {29, 26}, {22, 26}}, 1, X, Y, kDarkWing);
+      engine(X + 40, Y + 19, 12, 6, kLightEngine);
+      windows(13, 64, Y + 12);
+      c.rect(X + 68, Y + 11, 3, 1, kCockpit);
+      beaconX = X + 38, beaconY = Y + 8;
+      break;
+    }
+    case AircraftShape::Turboprop: {
+      const int Y = 7 + bob;
+      polygon(c, {{4, 9}, {3, 1}, {9, 1}, {16, 9}}, 1, X, Y, tail);
+      c.rect(X, Y, 11, 1, kWing);
+      polygon(c, {{2, 8}, {47, 8}, {51, 10}, {55, 12}, {53, 14}, {49, 15}, {20, 15}, {8, 12}}, 1, X, Y, kBody);
+      c.rect(X + 24, Y + 15, 9, 1, kWing);  // wheel housing
+      c.rect(X + 21, Y + 7, 14, 1, kDarkWing);
+      polygon(c, {{24, 8}, {38, 8}, {40, 9.5}, {38, 11}, {30, 11}}, 1, X, Y, kDarkWing);
+      windows(12, 25, Y + 10);
+      windows(43, 48, Y + 10);
+      c.rect(X + 49, Y + 10, 2, 1, kCockpit);
+      // The propeller is a blur that lets the body show through.
+      const int turn = static_cast<int>(std::floor(t * 12)) & 1;
+      for (int y = 3; y <= 15; y++) c.blend(X + 40, Y + y, 0xc08a2e, (y + turn) % 2 ? .75 : .45);
+      beaconX = X + 28, beaconY = Y + 6;
+      break;
+    }
+    case AircraftShape::RearJet: {
+      const int Y = 8 + bob;
+      polygon(c, {{7, 9}, {2, 1}, {9, 1}, {17, 9}}, 1, X, Y, tail);
+      c.rect(X, Y, 12, 1, kWing);
+      polygon(c, {{4, 8}, {50, 8}, {55, 10}, {60, 12}, {57, 13}, {53, 14}, {22, 14}, {10, 11}}, 1, X, Y, kBody);
+      polygon(c, {{29, 12}, {42, 12}, {27, 19}, {22, 19}}, 1, X, Y, kWing);
+      engine(X + 11, Y + 7, 11, 4, kEngine);
+      windows(25, 50, Y + 10);
+      c.rect(X + 53, Y + 10, 2, 1, kCockpit);
+      beaconX = X + 34, beaconY = Y + 7;
+      break;
+    }
+    case AircraftShape::Jumbo747: {
+      const int Y = 3 + bob;
+      polygon(c, {{2, 11}, {0, 0}, {7, 0}, {19, 11}}, 1, X, Y, tail);
+      polygon(c, {{0, 10}, {42, 10}, {48, 7}, {65, 7}, {69, 8.6}, {72, 11}, {75, 13.6}, {76, 15}, {74.5, 17}, {69, 19}, {24, 19}, {9, 15}}, 1, X, Y, kBody);
+      polygon(c, {{31, 16}, {48, 16}, {25, 26}, {18, 26}}, 1, X, Y, kDarkWing);
+      engine(X + 46, Y + 19, 9, 4, kLightEngine);
+      engine(X + 32, Y + 22, 9, 4, kLightEngine);
+      windows(13, 70, Y + 13);
+      windows(50, 63, Y + 9);
+      c.rect(X + 65, Y + 9, 3, 1, kCockpit);
+      beaconX = X + 36, beaconY = Y + 9;
+      break;
+    }
+    case AircraftShape::A380: {
+      const int Y = 1 + bob;
+      polygon(c, {{2, 11}, {0, 0}, {8, 0}, {21, 11}}, 1, X, Y, tail);
+      polygon(c, {{0, 11}, {14, 9}, {64, 9}, {69, 10.6}, {73, 13.6}, {75.4, 17}, {75.4, 19}, {74, 20.6}, {69, 22}, {25, 22}, {9, 17}}, 1, X, Y, kBody);
+      polygon(c, {{30, 19}, {49, 19}, {25, 29}, {17, 29}}, 1, X, Y, kDarkWing);
+      engine(X + 47, Y + 22, 9, 4, kLightEngine);
+      engine(X + 33, Y + 25, 9, 4, kLightEngine);
+      windows(17, 65, Y + 12);
+      windows(14, 69, Y + 16);
+      c.rect(X + 70, Y + 15, 3, 1, kCockpit);
+      beaconX = X + 38, beaconY = Y + 8;
+      break;
+    }
+  }
+  if (std::fmod(t, 1.2) < .12) c.px(beaconX, beaconY, 0xff3030);
+}
 }  // namespace
 
 void drawFlight(Canvas& c, const FlightView& v, double t) {
@@ -233,17 +346,10 @@ void drawAircraft(Canvas& c, const FlightView& v, double t) {
     const double x = std::fmod(std::fmod(i * 31 - t * (7 + i % 3 * 5), 100) + 100, 100) - 14;
     c.rect(roundHalfUp(x), cloudY[i], 10 + i % 3 * 3, 1, 0x26334d);
   }
-  c.rect(70, 0, 58, 32, kBlack);
-
-  constexpr double k = .56;
-  const int X = 3, Y = 9 + roundHalfUp(std::sin(t * 1.1) * .6);
-  polygon(c, {{3, 13}, {0, 0}, {9, 0}, {24, 13}}, k, X, Y, v.tailColor);
-  polygon(c, {{0, 12}, {14, 12}, {100, 12}, {106, 14}, {113, 18}, {110, 21}, {104, 23}, {36, 23}, {14, 18}}, k, X, Y, 0xe8edf6);
-  polygon(c, {{50, 20}, {68, 20}, {46, 32}, {37, 32}}, k, X, Y, 0x9aa6bd);
-  polygon(c, {{56, 24}, {71, 24}, {71, 30}, {56, 30}}, k, X, Y, 0xaab5c9);
-  for (int x = 12; x < 54; x += 2) c.px(X + x, Y + 8, 0x5479b5);
-  c.rect(X + 58, Y + 8, 2, 1, 0x1b3d70);
-  if (std::fmod(t, 1.2) < .12) c.px(X + 30, Y + 6, 0xff3030);
+  constexpr int X = 3;
+  const int right = std::max(70, X + shapeLength(v.shape) + 2);
+  c.rect(right, 0, Canvas::W - right, Canvas::H, kBlack);
+  drawShape(c, v.shape, X, roundHalfUp(std::sin(t * 1.1) * .6), t, v.tailColor);
 
   c.text(kSmall, v.type, 128, 0, kWhite, Align::Right);
   c.text(kSmall, v.registration, 128, 12, kAmber, Align::Right);

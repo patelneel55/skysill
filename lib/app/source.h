@@ -14,6 +14,7 @@ struct FlightMatch {
   Utc dep = 0, arr = 0;
   std::string date;    // when it is not the day that was asked for
   bool inAir = false;  // seen flying just now
+  AircraftShape shape = AircraftShape::Narrow;
 };
 
 enum class LookupStatus { Found, NotFound, TooEarly, Failed, Pending };

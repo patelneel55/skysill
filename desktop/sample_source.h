@@ -59,9 +59,10 @@ class SampleSource : public FlightSource {
       }
       const TrackedFlight& f = live_[key];
       out.status = LookupStatus::Found;
-      out.matches.push_back({key, number, f.callsign, f.type, f.registration, f.origin, f.dest, zone(f.origin), zone(f.dest), hasKey_ ? f.schedDep : 0, hasKey_ ? f.schedArr : 0, "", false});
+      out.matches.push_back({key, number, f.callsign, f.type, f.registration, f.origin, f.dest, zone(f.origin), zone(f.dest), hasKey_ ? f.schedDep : 0, hasKey_ ? f.schedArr : 0, "", false, f.shape});
       if (!hasKey_) {  // the free route list has one route per number, and no aircraft
         out.matches.back().type = out.matches.back().registration = "";
+        out.matches.back().shape = AircraftShape::Narrow;
         break;
       }
     }
@@ -83,7 +84,7 @@ class SampleSource : public FlightSource {
       const double progress = static_cast<double>(now - f.actDep) / (f.estArr - f.actDep);
       f.liveAltFt = estimatedAltitude(progress);
       f.liveSpeedMph = 160 + 405 * std::min(1.0, f.liveAltFt / 33000);
-      f.type = s.type, f.registration = s.registration;
+      f.type = s.type, f.shape = s.shape, f.registration = s.registration;
     }
     if (!hasKey_) {
       f.schedDep = f.schedArr = f.estDep = 0;

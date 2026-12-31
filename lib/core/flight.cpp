@@ -70,6 +70,7 @@ FlightView makeView(const TrackedFlight& f, Utc now) {
   v.callsign = f.callsign;
   v.registration = f.registration;
   v.type = f.type;
+  v.shape = f.shape;
   v.origin = f.origin;
   v.dest = f.diverted && !f.divertedTo.empty() ? f.divertedTo : f.dest;
   v.gate = f.gate;

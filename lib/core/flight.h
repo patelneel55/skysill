@@ -16,10 +16,14 @@ using Utc = int64_t;  // seconds since 1970, 0 = unknown
 enum class Phase { Scheduled, Delayed, Boarding, Climb, Cruise, Descent, Landed, Done, Cancelled, Diverted };
 const char* phaseName(Phase);
 
+// The drawings on the Aircraft screen. Narrow is also for types we do not know.
+enum class AircraftShape { Narrow, NarrowLong, NarrowShort, Wide, Turboprop, RearJet, Jumbo747, A380 };
+
 // Filled in from the user's entry and the data sources.
 struct TrackedFlight {
   int id = 0;
   std::string person, flightNo, callsign, registration, type, origin, dest;
+  AircraftShape shape = AircraftShape::Narrow;
   Utc schedDep = 0, estDep = 0, actDep = 0;
   Utc schedArr = 0, estArr = 0, actArr = 0;
   std::string gate, bags, arrivalTemp;
@@ -41,6 +45,7 @@ struct TrackedFlight {
 struct FlightView {
   int id = 0;
   std::string person, flightNo, callsign, registration, type, origin, dest;
+  AircraftShape shape = AircraftShape::Narrow;
   Phase phase = Phase::Scheduled;
   double progress = 0;        // 0 until takeoff, 1 once landed
   int minutesLeft = 0;
