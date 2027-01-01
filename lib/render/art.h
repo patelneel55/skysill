@@ -1,7 +1,9 @@
-// Drawing that several modes share.
+// The drawing kit: colors, shapes, pictures and skies that the flight screens and
+// the modes share. Anything drawn in two places belongs here.
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <string>
 
 #include "canvas.h"
@@ -29,10 +31,17 @@ inline Color mix(const Color& a, const Color& b, float k) { return {a.r + (b.r -
 void bar(Canvas&, float x, float y, float w, float h, Rgb, float alpha = 1);
 void disc(Canvas&, int x, int y, float r, Rgb, float alpha = 1);
 void bigPlane(Canvas&, int x, int y, Rgb);               // 11 x 9, centered
-void smallPlane(Canvas&, int x, int y, Rgb);             // 7 x 5, centered
+enum class Heading { Right, Left, Up, Down };
+void smallPlane(Canvas&, int x, int y, Rgb = kWhite, Heading = Heading::Right);  // 7 x 5, centered
 void outlined(Canvas&, const Font&, const std::string&, int x, int y, Rgb, Align = Align::Left);
 // An answer to choose from. Returns where the next one starts.
 int choice(Canvas&, const std::string&, int x, int y, bool chosen, Rgb = kAmber);
+void dots(Canvas&, int x, int y, int count, int at);  // one for each page, lit for this one
+inline bool blink(float t) { return wrap(t, 1.2f) < .8f; }  // for "CLICK TO START"
+
+struct Point { float x, y; };
+// Filled, and made bigger by `scale` before it is moved to x, y. Up to 16 corners.
+void polygon(Canvas&, std::initializer_list<Point>, Rgb, float scale = 1, int x = 0, int y = 0);
 
 // Rows of letters, each a color in `palette`. Anything else is left alone.
 struct Ink { char letter; Rgb color; };

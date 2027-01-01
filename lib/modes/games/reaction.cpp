@@ -84,7 +84,7 @@ void drawReaction(Canvas& c, const ReactionState& s, float t) {
   if (s.stage == ReactionState::Stage::Setup) {
     c.text(kMedium, s.count == 1 ? "1 PLAYER" : std::to_string(s.count) + " PLAYERS", 64, -1, kWhite, Align::Center);
     for (int i = 0; i < ReactionState::kMostPlayers; i++) disc(c, 43 + i * 14, 16, 3, i < s.count ? kColors[i] : Rgb(0x232b3d));
-    c.text(kSmall, "CLICK TO START", 64, 24, wrap(t, 1.2f) < .8f ? kAmber : kGrey, Align::Center);
+    c.text(kSmall, "CLICK TO START", 64, 24, blink(t) ? kAmber : kGrey, Align::Center);
     return;
   }
   c.rect(0, 26, 128, 6, 0x1d2332);

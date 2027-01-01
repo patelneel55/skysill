@@ -13,10 +13,8 @@ const Airline kAirlines[] = {
 const int kAirlineCount = sizeof kAirlines / sizeof *kAirlines;
 
 namespace {
-constexpr double kAnswerSeconds = 1.7;
 constexpr int kSteps = 24;
 
-struct Point { float x, y; };
 using Curve = std::array<Point, kSteps + 1>;
 
 Curve curve(Point a, Point b, Point d) {  // from a to d, and b only pulls it
@@ -53,33 +51,17 @@ TailPicture paintTail(const Airline& a) {
   return out;
 }
 
-void TailsMode::ask(Random& random) {
-  int next = random.below(kAirlineCount);
-  if (next == s_.question) next = (next + 1) % kAirlineCount;
-  s_.question = next;
-  s_.chosen = 0;
-  s_.answered = -1;
+void TailsMode::next(Random& random) {
+  int answer = random.below(kAirlineCount);
+  if (answer == s_.question) answer = (answer + 1) % kAirlineCount;
+  s_.ask(answer);
   const int place = random.below(3);
   for (int i = 0; i < 3; i++) {
-    int pick = next;
-    while (i != place && (pick == next || (i > 0 && pick == s_.options[0]) || (i > 1 && pick == s_.options[1]))) pick = random.below(kAirlineCount);
+    int pick = answer;
+    while (i != place && (pick == answer || (i > 0 && pick == s_.options[0]) || (i > 1 && pick == s_.options[1]))) pick = random.below(kAirlineCount);
     s_.options[i] = pick;
   }
-  tail_ = paintTail(kAirlines[next]);
-}
-
-void TailsMode::turn(int by, const ModeContext&) {
-  if (s_.answered < 0) s_.chosen = wrapInt(s_.chosen + by, 3);
-}
-
-void TailsMode::click(const ModeContext&) {
-  if (s_.answered >= 0) return;
-  s_.answered = 0;
-  s_.streak = s_.right() ? s_.streak + 1 : 0;
-}
-
-void TailsMode::step(double dt, const ModeContext& in) {
-  if (s_.answered >= 0 && (s_.answered += dt) > kAnswerSeconds) ask(in.random);
+  tail_ = paintTail(kAirlines[answer]);
 }
 
 void drawTails(Canvas& c, const TailsState& s, const TailPicture& tail) {

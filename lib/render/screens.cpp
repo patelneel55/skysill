@@ -3,36 +3,21 @@
 #include <algorithm>
 
 #include "../third_party/qrcodegen.hpp"
+#include "art.h"
 #include "tail.gen.h"
 
+using namespace art;
+
 namespace {
-constexpr Rgb kWhite = 0xffffff, kBlue = 0x6db7ff, kGreen = 0x3ee07f, kAmber = 0xffb020, kGrey = 0x8a93a8;
-constexpr Rgb kBlack = 0x000000, kRadarRing = 0x1f5a3c;
-constexpr double kTurn = 6.283;
-
-enum class Heading { Right, Left, Up, Down };
-
-void planeIcon(Canvas& c, int x, int y, Heading to = Heading::Right) {
-  static const char* const rows[] = {"..##...", "#..##..", "#######", "#..##..", "..##..."};
-  for (int j = 0; j < 5; j++)
-    for (int i = 0; i < 7; i++) {
-      if (rows[j][i] != '#') continue;
-      const int ahead = i - 3, side = j - 2;
-      switch (to) {
-        case Heading::Right: c.px(x + ahead, y + side, kWhite); break;
-        case Heading::Left: c.px(x - ahead, y + side, kWhite); break;
-        case Heading::Up: c.px(x + side, y - ahead, kWhite); break;
-        case Heading::Down: c.px(x + side, y + ahead, kWhite); break;
-      }
-    }
-}
+constexpr Rgb kRadarRing = 0x1f5a3c;
+constexpr double kCircle = 6.283;  // in double: in float, some dots of the radar land one over
 
 void progressLine(Canvas& c, int from, int to, int y, double progress) {
   const int x = roundHalfUp(from + (to - from) * progress);
   for (int i = from; i <= to; i++)
     if (i <= x || i % 3 == 0) c.px(i, y, i <= x ? kAmber : kGrey);
   c.rect(x - 4, y - 2, 9, 5, kBlack);
-  planeIcon(c, x, y);
+  smallPlane(c, x, y);
 }
 
 // The airline's logo if the user added one, otherwise a tail in its color.
@@ -57,31 +42,6 @@ void airlineMark(Canvas& c, int x, int y, const FlightView& v) {
 Rgb timeColor(const FlightView& v) {
   if (v.stale) return kGrey;
   return v.late && !v.landed() ? kAmber : kGreen;
-}
-
-// Even-odd fill, sampled at pixel centers.
-void polygon(Canvas& c, std::initializer_list<MapPoint> shape, double scale, int ox, int oy, Rgb color) {
-  std::vector<MapPoint> p(shape);
-  double top = 1e9, bottom = -1e9;
-  for (auto& q : p) {
-    q = {q.x * scale, q.y * scale};
-    top = std::min(top, q.y);
-    bottom = std::max(bottom, q.y);
-  }
-  std::vector<double> hits;
-  for (int y = static_cast<int>(std::floor(top)); y <= bottom; y++) {
-    const double mid = y + .5;
-    hits.clear();
-    for (size_t i = 0; i < p.size(); i++) {
-      const MapPoint &a = p[i], &b = p[(i + 1) % p.size()];
-      if ((a.y <= mid) != (b.y <= mid)) hits.push_back(a.x + (mid - a.y) * (b.x - a.x) / (b.y - a.y));
-    }
-    std::sort(hits.begin(), hits.end());
-    for (size_t i = 0; i + 1 < hits.size(); i += 2) {
-      const int l = roundHalfUp(hits[i]), r = roundHalfUp(hits[i + 1]);
-      c.rect(ox + l, oy + y, std::max(1, r - l), 1, color);
-    }
-  }
 }
 
 // Fills the region around a point. Regions that leak across most of the map,
@@ -148,14 +108,14 @@ void drawShape(Canvas& c, AircraftShape shape, int X, int bob, double t, Rgb tai
     case AircraftShape::Narrow:
     case AircraftShape::NarrowLong:
     case AircraftShape::NarrowShort: {
-      constexpr double k = .56;
+      constexpr float k = .56f;
       const int Y = 9 + bob;
       const int extra = shapeLength(shape) - 63, wing = X + (extra > 0 ? (extra + 1) / 2 : extra / 2);
-      const double e = extra / k;
-      polygon(c, {{3, 13}, {0, 0}, {9, 0}, {24, 13}}, k, X, Y, tail);
-      polygon(c, {{0, 12}, {14, 12}, {100 + e, 12}, {106 + e, 14}, {113 + e, 18}, {110 + e, 21}, {104 + e, 23}, {36, 23}, {14, 18}}, k, X, Y, kBody);
-      polygon(c, {{50, 20}, {68, 20}, {46, 32}, {37, 32}}, k, wing, Y, kWing);
-      polygon(c, {{56, 24}, {71, 24}, {71, 30}, {56, 30}}, k, wing, Y, kEngine);
+      const float e = extra / k;
+      polygon(c, {{3, 13}, {0, 0}, {9, 0}, {24, 13}}, tail, k, X, Y);
+      polygon(c, {{0, 12}, {14, 12}, {100 + e, 12}, {106 + e, 14}, {113 + e, 18}, {110 + e, 21}, {104 + e, 23}, {36, 23}, {14, 18}}, kBody, k, X, Y);
+      polygon(c, {{50, 20}, {68, 20}, {46, 32}, {37, 32}}, kWing, k, wing, Y);
+      polygon(c, {{56, 24}, {71, 24}, {71, 30}, {56, 30}}, kEngine, k, wing, Y);
       windows(12, 54 + extra, Y + 8);
       c.rect(X + 58 + extra, Y + 8, 2, 1, kCockpit);
       beaconX = wing + 30, beaconY = Y + 6;
@@ -163,9 +123,9 @@ void drawShape(Canvas& c, AircraftShape shape, int X, int bob, double t, Rgb tai
     }
     case AircraftShape::Wide: {
       const int Y = 3 + bob;
-      polygon(c, {{2, 10}, {0, 0}, {7, 0}, {18, 10}}, 1, X, Y, tail);
-      polygon(c, {{0, 9}, {65, 9}, {70, 10.6}, {73, 12.6}, {75, 15}, {73.5, 17}, {68, 19}, {24, 19}, {9, 15}}, 1, X, Y, kBody);
-      polygon(c, {{31, 16}, {46, 16}, {29, 26}, {22, 26}}, 1, X, Y, kDarkWing);
+      polygon(c, {{2, 10}, {0, 0}, {7, 0}, {18, 10}}, tail, 1, X, Y);
+      polygon(c, {{0, 9}, {65, 9}, {70, 10.6}, {73, 12.6}, {75, 15}, {73.5, 17}, {68, 19}, {24, 19}, {9, 15}}, kBody, 1, X, Y);
+      polygon(c, {{31, 16}, {46, 16}, {29, 26}, {22, 26}}, kDarkWing, 1, X, Y);
       engine(X + 40, Y + 19, 12, 6, kLightEngine);
       windows(13, 64, Y + 12);
       c.rect(X + 68, Y + 11, 3, 1, kCockpit);
@@ -174,12 +134,12 @@ void drawShape(Canvas& c, AircraftShape shape, int X, int bob, double t, Rgb tai
     }
     case AircraftShape::Turboprop: {
       const int Y = 7 + bob;
-      polygon(c, {{4, 9}, {3, 1}, {9, 1}, {16, 9}}, 1, X, Y, tail);
+      polygon(c, {{4, 9}, {3, 1}, {9, 1}, {16, 9}}, tail, 1, X, Y);
       c.rect(X, Y, 11, 1, kWing);
-      polygon(c, {{2, 8}, {47, 8}, {51, 10}, {55, 12}, {53, 14}, {49, 15}, {20, 15}, {8, 12}}, 1, X, Y, kBody);
+      polygon(c, {{2, 8}, {47, 8}, {51, 10}, {55, 12}, {53, 14}, {49, 15}, {20, 15}, {8, 12}}, kBody, 1, X, Y);
       c.rect(X + 24, Y + 15, 9, 1, kWing);  // wheel housing
       c.rect(X + 21, Y + 7, 14, 1, kDarkWing);
-      polygon(c, {{24, 8}, {38, 8}, {40, 9.5}, {38, 11}, {30, 11}}, 1, X, Y, kDarkWing);
+      polygon(c, {{24, 8}, {38, 8}, {40, 9.5}, {38, 11}, {30, 11}}, kDarkWing, 1, X, Y);
       windows(12, 25, Y + 10);
       windows(43, 48, Y + 10);
       c.rect(X + 49, Y + 10, 2, 1, kCockpit);
@@ -191,10 +151,10 @@ void drawShape(Canvas& c, AircraftShape shape, int X, int bob, double t, Rgb tai
     }
     case AircraftShape::RearJet: {
       const int Y = 8 + bob;
-      polygon(c, {{7, 9}, {2, 1}, {9, 1}, {17, 9}}, 1, X, Y, tail);
+      polygon(c, {{7, 9}, {2, 1}, {9, 1}, {17, 9}}, tail, 1, X, Y);
       c.rect(X, Y, 12, 1, kWing);
-      polygon(c, {{4, 8}, {50, 8}, {55, 10}, {60, 12}, {57, 13}, {53, 14}, {22, 14}, {10, 11}}, 1, X, Y, kBody);
-      polygon(c, {{29, 12}, {42, 12}, {27, 19}, {22, 19}}, 1, X, Y, kWing);
+      polygon(c, {{4, 8}, {50, 8}, {55, 10}, {60, 12}, {57, 13}, {53, 14}, {22, 14}, {10, 11}}, kBody, 1, X, Y);
+      polygon(c, {{29, 12}, {42, 12}, {27, 19}, {22, 19}}, kWing, 1, X, Y);
       engine(X + 11, Y + 7, 11, 4, kEngine);
       windows(25, 50, Y + 10);
       c.rect(X + 53, Y + 10, 2, 1, kCockpit);
@@ -203,9 +163,9 @@ void drawShape(Canvas& c, AircraftShape shape, int X, int bob, double t, Rgb tai
     }
     case AircraftShape::Jumbo747: {
       const int Y = 3 + bob;
-      polygon(c, {{2, 11}, {0, 0}, {7, 0}, {19, 11}}, 1, X, Y, tail);
-      polygon(c, {{0, 10}, {42, 10}, {48, 7}, {65, 7}, {69, 8.6}, {72, 11}, {75, 13.6}, {76, 15}, {74.5, 17}, {69, 19}, {24, 19}, {9, 15}}, 1, X, Y, kBody);
-      polygon(c, {{31, 16}, {48, 16}, {25, 26}, {18, 26}}, 1, X, Y, kDarkWing);
+      polygon(c, {{2, 11}, {0, 0}, {7, 0}, {19, 11}}, tail, 1, X, Y);
+      polygon(c, {{0, 10}, {42, 10}, {48, 7}, {65, 7}, {69, 8.6}, {72, 11}, {75, 13.6}, {76, 15}, {74.5, 17}, {69, 19}, {24, 19}, {9, 15}}, kBody, 1, X, Y);
+      polygon(c, {{31, 16}, {48, 16}, {25, 26}, {18, 26}}, kDarkWing, 1, X, Y);
       engine(X + 46, Y + 19, 9, 4, kLightEngine);
       engine(X + 32, Y + 22, 9, 4, kLightEngine);
       windows(13, 70, Y + 13);
@@ -216,9 +176,9 @@ void drawShape(Canvas& c, AircraftShape shape, int X, int bob, double t, Rgb tai
     }
     case AircraftShape::A380: {
       const int Y = 1 + bob;
-      polygon(c, {{2, 11}, {0, 0}, {8, 0}, {21, 11}}, 1, X, Y, tail);
-      polygon(c, {{0, 11}, {14, 9}, {64, 9}, {69, 10.6}, {73, 13.6}, {75.4, 17}, {75.4, 19}, {74, 20.6}, {69, 22}, {25, 22}, {9, 17}}, 1, X, Y, kBody);
-      polygon(c, {{30, 19}, {49, 19}, {25, 29}, {17, 29}}, 1, X, Y, kDarkWing);
+      polygon(c, {{2, 11}, {0, 0}, {8, 0}, {21, 11}}, tail, 1, X, Y);
+      polygon(c, {{0, 11}, {14, 9}, {64, 9}, {69, 10.6}, {73, 13.6}, {75.4, 17}, {75.4, 19}, {74, 20.6}, {69, 22}, {25, 22}, {9, 17}}, kBody, 1, X, Y);
+      polygon(c, {{30, 19}, {49, 19}, {25, 29}, {17, 29}}, kDarkWing, 1, X, Y);
       engine(X + 47, Y + 22, 9, 4, kLightEngine);
       engine(X + 33, Y + 25, 9, 4, kLightEngine);
       windows(17, 65, Y + 12);
@@ -245,7 +205,7 @@ void drawFlight(Canvas& c, const FlightView& v, double t) {
   if (v.landed()) {
     const double r = std::fmod(t, 2) * 22;
     for (int i = 0; i < 44; i++) {
-      const double a = i / 44.0 * kTurn, x = 102 + std::cos(a) * r, y = 14 + std::sin(a) * r;
+      const double a = i / 44.0 * kCircle, x = 102 + std::cos(a) * r, y = 14 + std::sin(a) * r;
       if (y >= 8 && y < 21 && x > 47 && x < 109) c.px(x, y, kGreen);
     }
   }
@@ -266,10 +226,10 @@ void drawEveryone(Canvas& c, const FlightView* people, int count) {
 void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, size_t shown, double radiusMi, double t, bool known) {
   constexpr double cx = 15, cy = 15.5, R = 15;
   for (int k = 0; k < 96; k++) {
-    const double a = k / 96.0 * kTurn;
+    const double a = k / 96.0 * kCircle;
     c.px(cx + std::cos(a) * R, cy + std::sin(a) * R, kRadarRing);
   }
-  const double sweep = std::fmod(t * 1.3, kTurn);
+  const double sweep = std::fmod(t * 1.3, kCircle);
   for (int j = 0; j < 18; j++) {
     const double a = sweep - j * .045, dx = std::cos(a), dy = std::sin(a);
     for (int q = 1; q < R; q++) c.blend(roundHalfUp(cx + dx * q), roundHalfUp(cy + dy * q), kGreen, .45 * (1 - j / 18.0));
@@ -337,7 +297,7 @@ void drawMap(Canvas& c, const FlightView& v) {
   const MapPoint p = map.at(v.progress), was = map.at(std::max(0.0, v.progress - .05)), next = map.at(std::min(1.0, v.progress + .05));
   const double dx = next.x - was.x, dy = next.y - was.y;
   const Heading to = std::abs(dy) > std::abs(dx) ? (dy < 0 ? Heading::Up : Heading::Down) : dx < 0 ? Heading::Left : Heading::Right;
-  planeIcon(c, roundHalfUp(p.x), std::max(2, roundHalfUp(p.y)), to);
+  smallPlane(c, roundHalfUp(p.x), std::max(2, roundHalfUp(p.y)), kWhite, to);
 }
 
 void drawAircraft(Canvas& c, const FlightView& v, double t) {
@@ -370,8 +330,8 @@ void drawDeck(Canvas& c, const FlightView& v) {
     if (flown || x % 3 == 0) c.px(x, 31 - h, flown ? kBlue : Rgb(0x5b657b));
   }
   // Keep the plane on the drawn profile, whatever altitude is reported.
-  planeIcon(c, std::clamp(roundHalfUp(127 * v.progress), 3, 124),
-            31 - std::max(2, roundHalfUp(estimatedAltitude(v.progress) / kCruiseFt * 15)));
+  smallPlane(c, std::clamp(roundHalfUp(127 * v.progress), 3, 124),
+             31 - std::max(2, roundHalfUp(estimatedAltitude(v.progress) / kCruiseFt * 15)));
 }
 
 void drawPickup(Canvas& c, const FlightView& v, double t) {
@@ -420,15 +380,10 @@ void drawScreenName(Canvas& c, const std::string& name, size_t index, size_t cou
   c.rect(0, 22, Canvas::W, 10, kBlack);
   c.text(kSmall, name, 0, 24, automatic ? kGreen : kWhite);
   const int n = static_cast<int>(count), left = Canvas::W - Canvas::textWidth(kSmall, name) - 4;
-  if (n * 4 <= left) {
-    for (int i = 0; i < n; i++) c.rect(Canvas::W - n * 4 + i * 4, 27, 2, 2, i == static_cast<int>(index) ? kAmber : Rgb(0x2c3448));
-    return;
-  }
+  if (n * 4 <= left) return dots(c, Canvas::W - n * 4, 27, n, static_cast<int>(index));
   const std::string place = std::to_string(index + 1) + "/" + std::to_string(n);
   if (Canvas::textWidth(kSmall, place) <= left) c.text(kSmall, place, Canvas::W, 24, kAmber, Align::Right);
 }
-
-void drawSmallPlane(Canvas& c, int x, int y) { planeIcon(c, x, y); }
 
 void drawMessage(Canvas& c, const QrText& code, const std::string& above, const std::string& main, const std::string& below) {
   int x = 0;

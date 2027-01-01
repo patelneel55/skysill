@@ -51,9 +51,19 @@ void bigPlane(Canvas& c, int x, int y, Rgb color) {
   picture(c, rows, x - 5, y - 4, color);
 }
 
-void smallPlane(Canvas& c, int x, int y, Rgb color) {
+void smallPlane(Canvas& c, int x, int y, Rgb color, Heading to) {
   static const char* const rows[] = {"..##...", "#..##..", "#######", "#..##..", "..##..."};
-  picture(c, rows, x - 3, y - 2, color);
+  for (int j = 0; j < 5; j++)
+    for (int i = 0; i < 7; i++) {
+      if (rows[j][i] != '#') continue;
+      const int ahead = i - 3, side = j - 2;
+      switch (to) {
+        case Heading::Right: c.px(x + ahead, y + side, color); break;
+        case Heading::Left: c.px(x - ahead, y + side, color); break;
+        case Heading::Up: c.px(x + side, y - ahead, color); break;
+        case Heading::Down: c.px(x + side, y + ahead, color); break;
+      }
+    }
 }
 
 void outlined(Canvas& c, const Font& f, const std::string& s, int x, int y, Rgb color, Align align) {
@@ -67,6 +77,36 @@ int choice(Canvas& c, const std::string& s, int x, int y, bool chosen, Rgb color
   if (chosen) c.rect(x - 1, y - 1, w + 2, 9, color);
   c.text(kSmall, s, x, y, chosen ? kBlack : kGrey);
   return x + w + 6;
+}
+
+void dots(Canvas& c, int x, int y, int count, int at) {
+  for (int i = 0; i < count; i++) c.rect(x + i * 4, y, 2, 2, i == at ? kAmber : kFaint);
+}
+
+// Even-odd, sampled at the middle of each pixel.
+void polygon(Canvas& c, std::initializer_list<Point> shape, Rgb color, float scale, int ox, int oy) {
+  constexpr size_t kMost = 16;
+  std::array<Point, kMost> p;
+  std::array<float, kMost> hits;
+  const size_t n = std::min(shape.size(), kMost);
+  float top = 1e9f, bottom = -1e9f;
+  for (size_t i = 0; i < n; i++) {
+    p[i] = {shape.begin()[i].x * scale, shape.begin()[i].y * scale};
+    top = std::min(top, p[i].y), bottom = std::max(bottom, p[i].y);
+  }
+  for (int y = static_cast<int>(std::floor(top)); y <= bottom; y++) {
+    const float mid = y + .5f;
+    size_t count = 0;
+    for (size_t i = 0; i < n; i++) {
+      const Point &a = p[i], &b = p[(i + 1) % n];
+      if ((a.y <= mid) != (b.y <= mid)) hits[count++] = a.x + (mid - a.y) * (b.x - a.x) / (b.y - a.y);
+    }
+    std::sort(hits.begin(), hits.begin() + count);
+    for (size_t i = 0; i + 1 < count; i += 2) {
+      const int left = roundHalfUp(hits[i]);
+      c.rect(ox + left, oy + y, std::max(1, roundHalfUp(hits[i + 1]) - left), 1, color);
+    }
+  }
 }
 
 Sky skyAt(float minute) {

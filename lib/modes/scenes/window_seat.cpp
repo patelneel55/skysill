@@ -8,26 +8,6 @@ namespace {
 constexpr int kRise = 350, kSet = 1140;  // on the day it is drawn for
 constexpr double kLabelSeconds = 1.5;
 
-struct Point { float x, y; };
-template <size_t N>
-void polygon(Canvas& c, const Point (&p)[N], Rgb color) {
-  float low = p[0].y, high = p[0].y;
-  for (const Point& q : p) low = std::min(low, q.y), high = std::max(high, q.y);
-  for (int y = static_cast<int>(low); y <= static_cast<int>(high); y++) {
-    float from = 1e9f, to = -1e9f;
-    const float mid = y + .5f;
-    for (size_t i = 0; i < N; i++) {
-      const Point &a = p[i], &b = p[(i + 1) % N];
-      if ((a.y <= mid) == (b.y <= mid)) continue;
-      const float x = a.x + (mid - a.y) * (b.x - a.x) / (b.y - a.y);
-      from = std::min(from, x), to = std::max(to, x);
-    }
-    if (from > to) continue;
-    const int left = roundHalfUp(from);
-    c.rect(left, y, std::max(1, roundHalfUp(to) - left), 1, color);
-  }
-}
-
 void sunOrMoon(Canvas& c, float m) {
   if (m > kRise && m < kSet) {
     const float q = (m - kRise) / (kSet - kRise);
@@ -65,10 +45,9 @@ void clouds(Canvas& c, const Color& horizon, bool dark, bool lightning, float da
 }
 
 void wing(Canvas& c, float day, float t) {
-  static const Point upper[] = {{128, 24}, {128, 31}, {92, 22}, {88, 18}, {90, 18}}, under[] = {{128, 28}, {128, 32}, {98, 24.5f}}, tip[] = {{88, 18}, {91, 18}, {89, 12}, {87, 12}};
-  polygon(c, upper, mix({28, 32, 46}, {196, 204, 218}, day));
-  polygon(c, under, mix({18, 20, 30}, {140, 150, 170}, day));
-  polygon(c, tip, mix({40, 44, 60}, {255, 90, 77}, .2f + day * .8f));
+  polygon(c, {{128, 24}, {128, 31}, {92, 22}, {88, 18}, {90, 18}}, mix({28, 32, 46}, {196, 204, 218}, day));
+  polygon(c, {{128, 28}, {128, 32}, {98, 24.5f}}, mix({18, 20, 30}, {140, 150, 170}, day));
+  polygon(c, {{88, 18}, {91, 18}, {89, 12}, {87, 12}}, mix({40, 44, 60}, {255, 90, 77}, .2f + day * .8f));
   c.px(87, 12, wrap(t, 1.4f) < .12f ? kWhite : kRed);
 }
 

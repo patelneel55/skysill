@@ -203,5 +203,5 @@ void drawCountdown(Canvas& c, const Countdown& it, int64_t local, int index, int
   bar(c, x - 4, y - 3, 9, 6, kBlack);
   smallPlane(c, roundHalfUp(x), roundHalfUp(y), kWhite);
   picture(c, label.rows, 116, 20, label.inks);
-  if (count > 1) for (int i = 0; i < count; i++) c.rect(i * 4, 29, 2, 2, i == index ? kAmber : kFaint);
+  if (count > 1) dots(c, 0, 29, count, index);
 }

@@ -2,7 +2,6 @@
 
 #include "art.h"
 #include "route_maps.h"
-#include "screens.h"
 
 using namespace art;
 
@@ -21,7 +20,6 @@ const RouteQuestion kRoutes[] = {
 const int kRouteCount = sizeof kRoutes / sizeof *kRoutes;
 
 namespace {
-constexpr double kAnswerSeconds = 2.4;
 constexpr int kAnswersY = 23;  // the map stays above this
 
 std::string city(const char* code) {
@@ -37,10 +35,8 @@ std::string city(const char* code) {
 
 void RoutesState::ask(int q, int place) {
   const RouteQuestion& r = kRoutes[q];
-  question = q;
+  QuizState::ask(q);
   for (int i = 0, wrong = 0; i < 3; i++) options[i] = i == place ? r.answer() : r.wrong[wrong++];
-  chosen = 0;
-  answered = -1;
   flying = 0;
   map = makeRouteMap(r.from, r.to, {11, 56, 7, false});
 }
@@ -54,19 +50,9 @@ void RoutesMode::next(Random& random) {
   s_.ask(question, random.below(3));
 }
 
-void RoutesMode::turn(int by, const ModeContext&) {
-  if (s_.answered < 0) s_.chosen = wrapInt(s_.chosen + by, 3);
-}
-
-void RoutesMode::click(const ModeContext&) {
-  if (s_.answered >= 0) return;
-  s_.answered = 0;
-  s_.streak = s_.right() ? s_.streak + 1 : 0;
-}
-
 void RoutesMode::step(double dt, const ModeContext& in) {
   s_.flying += dt;
-  if (s_.answered >= 0 && (s_.answered += dt) > kAnswerSeconds) next(in.random);
+  QuizMode::step(dt, in);
 }
 
 void drawRoutes(Canvas& c, const RoutesState& s) {

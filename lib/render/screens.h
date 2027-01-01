@@ -18,7 +18,6 @@ void drawAlert(Canvas&, const FlightView&, double t = 0);  // cancelled or diver
 void drawFollowing(Canvas&, const FollowedPlane&, size_t fact);  // `fact` counts through facts()
 // The strip along the bottom while someone turns the knob.
 void drawScreenName(Canvas&, const std::string& name, size_t index, size_t count, bool automatic);
-void drawSmallPlane(Canvas&, int x, int y);  // 7 x 5, centered
 
 // Setup messages, with a QR code on the left when there is one to scan.
 struct QrText {

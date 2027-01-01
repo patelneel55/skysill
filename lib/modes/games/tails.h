@@ -2,7 +2,7 @@
 #pragma once
 #include <array>
 
-#include "mode.h"
+#include "games/quiz.h"
 
 struct Airline {
   const char* name;
@@ -15,27 +15,23 @@ using TailPicture = std::array<uint8_t, 32 * 32 * 3>;
 // Slow, so draw each one once and keep it.
 TailPicture paintTail(const Airline&);
 
-struct TailsState {
-  int question = 0;                     // in kAirlines
-  int options[3] = {0, 1, 2}, chosen = 0;
-  double answered = -1;                 // seconds since, or negative
-  int streak = 0;
+struct TailsState : QuizState {
+  int options[3] = {0, 1, 2};  // in kAirlines, like the question
   bool right() const { return options[chosen] == question; }
 };
 void drawTails(Canvas&, const TailsState&, const TailPicture&);
 
-class TailsMode : public Mode {
+class TailsMode : public QuizMode {
  public:
+  TailsMode() : QuizMode(1.7) {}
   const TailsState& state() const { return s_; }
 
-  void open(int, const ModeContext& in) override { ask(in.random); }
-  void turn(int by, const ModeContext&) override;
-  void click(const ModeContext&) override;
-  void step(double dt, const ModeContext&) override;
   void draw(Canvas& c, const ModeContext&) const override { drawTails(c, s_, tail_); }
 
  private:
-  void ask(Random&);
+  void next(Random&) override;
+  bool right() const override { return s_.right(); }
+  QuizState& quiz() override { return s_; }
 
   TailsState s_;
   TailPicture tail_{};

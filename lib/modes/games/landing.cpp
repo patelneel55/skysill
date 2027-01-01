@@ -56,7 +56,7 @@ void drawLanding(Canvas& c, const Landing& s, float t) {
     return;
   }
   for (int x = 14; x < 98; x += 4) c.px(x, Landing::path(static_cast<float>(x)), kBlue);
-  if (s.stage == Landing::Stage::Ready) c.text(kMedium, "CLICK TO FLY", 76, 1, wrap(t, 1.2f) < .8f ? kWhite : kGrey, Align::Center);
+  if (s.stage == Landing::Stage::Ready) c.text(kMedium, "CLICK TO FLY", 76, 1, blink(t) ? kWhite : kGrey, Align::Center);
   else c.text(kSmall, std::to_string(std::max(0, roundHalfUp((28 - s.y) * 40))) + "FT", 128, 0, kAmber, Align::Right);
   bigPlane(c, roundHalfUp(s.x) + 2, roundHalfUp(s.y), kWhite);
 }

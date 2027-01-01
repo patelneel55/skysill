@@ -3,7 +3,6 @@
 #include <cstdio>
 
 #include "art.h"
-#include "screens.h"
 
 using namespace art;
 
@@ -76,5 +75,5 @@ void drawTimer(Canvas& c, const TimerState& s) {
     }
   const float x = std::clamp(4 + 120 * p, 3.f, 124.f), h = climb(p);
   if (!done) bar(c, x - 4, 27 - h, 9, 5, kBlack);
-  drawSmallPlane(c, roundHalfUp(x), roundHalfUp(29 - h));
+  smallPlane(c, roundHalfUp(x), roundHalfUp(29 - h));
 }

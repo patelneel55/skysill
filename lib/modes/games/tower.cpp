@@ -154,7 +154,7 @@ void drawTower(Canvas& c, const TowerState& s, float t) {
   }
   if (s.stage == TowerState::Stage::Ready) {
     c.rect(4, 9, 82, 14, kBlack);
-    c.text(kMedium, "CLICK TO PLAY", 6, 9, wrap(t, 1.2f) < .8f ? kWhite : kGrey);
+    c.text(kMedium, "CLICK TO PLAY", 6, 9, blink(t) ? kWhite : kGrey);
     return;
   }
   c.text(kSmall, std::to_string(s.landed) + " DOWN", 128, 0, kGreen, Align::Right);
