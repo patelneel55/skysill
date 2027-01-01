@@ -4,6 +4,9 @@
 #include "check.h"
 #include "display.h"
 #include "fixtures/people.h"
+#include "form.h"
+#include "knob_link.h"
+#include "power.h"
 #include "route_maps.h"
 #include "screens.h"
 
@@ -239,6 +242,81 @@ void wholeDay() {
   Canvas c;
   d.update({}, kLeahArrival), d.frame({}, .1, c);  // no flights and no planes
 }
+
+// The wire from the small board by the knob.
+void knobLink() {
+  const auto send = [](KnobReceiver& r, const KnobState& s) {
+    const bool early = r.feed(s.packed());
+    return r.feed(static_cast<uint8_t>(~s.packed())) && !early;
+  };
+  KnobReceiver r;
+  CHECK(send(r, {9, false, false}) && r.steps == 0);  // it was turned before we listened
+  CHECK(send(r, {10, true, false}) && r.steps == 1 && r.state.knob && !r.state.button);
+  CHECK(send(r, {7, false, true}) && r.steps == -3 && !r.state.knob && r.state.button);
+  send(r, {15, false, false});
+  CHECK(send(r, {2, false, false}) && r.steps == 3);  // round the corner, with two messages lost
+  for (int junk = 0; junk < 256; junk++) {  // after anything at all, the message after next counts
+    r.feed(static_cast<uint8_t>(junk));
+    send(r, {5, false, false});
+    CHECK(send(r, {5, false, false}) && r.state.turned == 5);
+  }
+  KnobReceiver quiet;  // a wire that is loose, either way
+  for (int i = 0; i < 1000; i++) CHECK(!quiet.feed(0) && !quiet.feed(0));
+  for (int i = 0; i < 1000; i++) CHECK(!quiet.feed(255));
+  r.state.button = true;
+  r.lost();
+  CHECK(!r.state.button);
+  CHECK(send(r, {12, false, false}) && r.steps == 0);
+
+  // The contacts, each bouncing a few times on the way.
+  const auto turn = [](KnobSteps& s, int clicks, bool half) {
+    static const bool a[] = {false, true, true, false}, b[] = {false, false, true, true};
+    int total = 0, at = 0;
+    for (int i = 0; i < std::abs(clicks) * (half ? 2 : 4); i++) {
+      const int next = (at + (clicks > 0 ? 1 : 3)) & 3;
+      for (int bounce = 0; bounce < 5; bounce++) total += s.read(a[next], b[next]), total += s.read(a[at], b[at]);
+      total += s.read(a[next], b[next]);
+      at = next;
+    }
+    return total;
+  };
+  KnobSteps whole, half(true);
+  CHECK_EQ(turn(whole, 7, false), 7);
+  CHECK_EQ(turn(whole, -7, false), -7);
+  CHECK_EQ(turn(half, 8, true), 8);
+  CHECK_EQ(turn(half, -8, true), -8);
+  KnobSteps nudged;  // and let go
+  CHECK_EQ(nudged.read(true, false) + nudged.read(false, false), 0);
+
+  PushSwitch p;
+  CHECK(!p.read(false, 100) && p.read(true, 101));
+  CHECK(p.read(false, 102) && p.read(true, 104));  // still bouncing
+  CHECK(!p.read(false, 300));
+}
+
+void powerLimit() {
+  PowerLimit p;
+  Canvas white, text;
+  white.rect(0, 0, 128, 32, 0xffffff);
+  text.text(kLarge, "12:00P", 0, 6, 0xffffff);
+  CHECK(std::abs(PowerLimit::ampsFor(white) - PowerLimit::kAllWhiteAmps) < .001);
+  CHECK_EQ(p.step(text, 1, .03), 1.0);  // what it normally shows is nowhere near
+  const double safe = p.step(white, 1, .03);
+  CHECK(safe * PowerLimit::ampsFor(white) <= PowerLimit::kLedAmps + .001 && safe > .4);
+  CHECK_EQ(p.step(white, .1, .03), .1);
+  const double next = p.step(text, 1, .03);
+  CHECK(next > safe && next < safe + .02);  // back slowly
+  for (int i = 0; i < 60; i++) p.step(text, 1, .03);
+  CHECK_EQ(p.step(text, 1, .03), 1.0);
+  CHECK_EQ(p.step(Canvas(), 1, .03), 1.0);
+}
+
+void forms() {
+  std::map<std::string, std::string> f;
+  readForm("a=1&b=x+y%21&c=&=&d&e=%4&f=a=b&", f);
+  CHECK(f["a"] == "1" && f["b"] == "x y!" && f.count("c") && f["c"].empty() && !f.count("d") && f["e"] == "%4" && f["f"] == "a=b");
+  readForm("", f);
+}
 }  // namespace
 
 int main() {
@@ -252,6 +330,9 @@ int main() {
   planesTakeTurns();
   maps();
   wholeDay();
+  knobLink();
+  powerLimit();
+  forms();
   CHECK_EQ(withCommas(37000), "37,000");
   CHECK_EQ(withCommas(-1250), "-1,250");
   CHECK_EQ(withCommas(999), "999");

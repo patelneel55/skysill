@@ -283,7 +283,7 @@ function render(force) {
   if (S.setup === 'connected') page = want === 'place' ? 'place' : 'connected';
   if (S.setup === 'done' && page === 'connected') page = 'flights';
   if (page === 'wifi' && !nets) scan();
-  if (page === 'wifi' && S.wifiFailed && !joining) joining = S.wifi;
+  if (page === 'wifi' && S.wifiFailed && !joining) joining = S.wifiTried;
   $('#nav').hidden = S.setup !== 'done';
   const tab = {flight: 'flights', add: 'flights', confirm: 'flights', place: 'settings', data: 'settings', wifi: 'settings'}[page] || page;
   $$('#nav a').forEach(a => a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));

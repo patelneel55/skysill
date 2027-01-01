@@ -274,6 +274,33 @@ void firstTime() {
   d.app.frame(d.now, .1, c);
   CHECK(has(d.post("/api/settings", {{"home", "Hoboken"}, {"lat", "40.744"}, {"lon", "-74.032"}}).body, "\"setup\":\"done\""));
 }
+
+// Moving to another network, or a new password at home. Nothing is forgotten.
+void anotherNetwork() {
+  Device d;
+  d.post("/api/settings", {{"home", "Hoboken"}, {"lat", "40.744"}, {"lon", "-74.032"}});
+  d.track("Leah", "UA2834");
+  d.post("/api/wifi", {{"ssid", "Cafe"}, {"password", "wrong"}});
+  CHECK_EQ(d.app.wifiName(), "Cafe");
+  d.app.wifiResult(false);  // so it goes back to the one it was on
+  CHECK(d.app.setup() == Setup::Done);
+  CHECK_EQ(d.app.wifiName(), "Home");
+  CHECK(has(d.get("/api/state").body, "\"wifiFailed\":true,\"wifiTried\":\"Cafe\""));
+  d.post("/api/wifi", {{"ssid", "Cafe"}, {"password", "right"}});
+  d.app.wifiResult(true);
+  CHECK(d.app.setup() == Setup::Done);
+  CHECK_EQ(d.app.wifiName(), "Cafe");
+
+  d.app.askForWifi("48291730");  // the page is out of reach
+  CHECK(d.app.setup() == Setup::NeedsWifi);
+  d.post("/api/wifi", {{"ssid", "Cafe"}, {"password", "typo"}});
+  d.app.wifiResult(false);
+  CHECK(d.app.setup() == Setup::NeedsWifi);
+  d.post("/api/wifi", {{"ssid", "Cafe"}, {"password", "newer"}});
+  d.app.wifiResult(true);
+  CHECK(d.app.setup() == Setup::Done);
+  CHECK_EQ(d.app.entries().size(), size_t{1});
+}
 }  // namespace
 
 int main() {
@@ -288,6 +315,7 @@ int main() {
   otherWebsites();
   triesAgainSoon();
   firstTime();
+  anotherNetwork();
   logosFromTheWeb();
   withoutKey();
   stillLooking();

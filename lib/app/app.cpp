@@ -337,9 +337,6 @@ void App::refreshClocks(Utc now) {
 }
 
 void App::startSetup(const std::string& setupPassword) {
-  setup_ = Setup::NeedsWifi;
-  setupPassword_ = setupPassword;
-  wifiFailed_ = false;
   keeper_.forget();
   state_ = {};
   state_.wifi.clear();
@@ -349,6 +346,14 @@ void App::startSetup(const std::string& setupPassword) {
   followed_ = {};
   in_ = {};
   modes_.restart();
+  askForWifi(setupPassword);
+}
+
+void App::askForWifi(const std::string& setupPassword) {
+  setup_ = Setup::NeedsWifi;
+  setupPassword_ = setupPassword;
+  wifiFailed_ = false;
+  wifiBefore_.clear();
   changed_ = true;
 }
 
@@ -356,6 +361,11 @@ void App::wifiResult(bool connected) {
   if (setup_ != Setup::Connecting) return;
   wifiPassword_.clear();
   wifiFailed_ = !connected;
-  setup_ = connected ? Setup::Connected : Setup::NeedsWifi;
+  if (connected) setup_ = state_.home.known() ? Setup::Done : Setup::Connected;
+  else if (wifiBefore_.empty()) setup_ = Setup::NeedsWifi;
+  else {
+    state_.wifi = wifiBefore_;
+    setup_ = Setup::Done;
+  }
+  wifiBefore_.clear();
 }
-

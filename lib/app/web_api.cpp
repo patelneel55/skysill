@@ -192,7 +192,8 @@ Response App::changeSettings(const Request& r) {
 
 Response App::joinWifi(const Request& r) {
   if (get(r, "ssid").empty()) return failure(400, "Choose a network.");
-  state_.wifi = get(r, "ssid").substr(0, 32);
+  if (setup_ == Setup::Done) wifiBefore_ = state_.wifi;
+  state_.wifi = wifiTried_ = get(r, "ssid").substr(0, 32);
   wifiPassword_ = get(r, "password");
   wifiFailed_ = false;
   setup_ = Setup::Connecting;
@@ -255,7 +256,7 @@ std::string App::stateJson(Utc now) const {
   static const char* const stages[] = {"wifi", "connecting", "connected", "done"};
   JsonWriter j;
   j.object().field("name", kProductName).field("address", kAddress).field("locateUrl", kLocateUrl).field("clock", now);
-  j.field("setup", stages[static_cast<int>(setup_)]).field("wifi", state_.wifi).field("wifiFailed", wifiFailed_);
+  j.field("setup", stages[static_cast<int>(setup_)]).field("wifi", state_.wifi).field("wifiFailed", wifiFailed_).field("wifiTried", wifiTried_);
   j.field("hasKey", !state_.key.empty()).field("keyProblem", source_.keyProblem());
   if (state_.home.known()) j.object("home").field("name", state_.home.name).end();
   else j.field("home", nullptr);

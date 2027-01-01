@@ -1,5 +1,5 @@
 # Builds everything and runs the tests with two compilers, and once more with
-# checks for memory errors.
+# checks for memory errors. Then builds the two programs for the real display.
 name: Tests
 on: [push, pull_request]
 permissions:
@@ -24,3 +24,12 @@ jobs:
           name: mismatch-${{ matrix.name }}
           path: build/mismatch
           if-no-files-found: ignore
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install pioarduino==6.2.2
+      - run: pio run

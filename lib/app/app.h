@@ -57,8 +57,10 @@ class App : private ModeHost {
   void setHome(Place);
   bool needsSetup() const { return !state_.home.known(); }  // new, or stopped halfway
   void startSetup(const std::string& setupPassword);  // 8 digits, new each time. Forgets everything
+  void askForWifi(const std::string& setupPassword);  // the same way, without forgetting anything
   Setup setup() const { return setup_; }
-  const std::string& wifiName() const { return state_.wifi; }
+  const std::string& wifiName() const { return state_.wifi; }  // the one to join
+  const std::string& setupPassword() const { return setupPassword_; }
   const std::string& wifiPassword() const { return wifiPassword_; }  // only while connecting
   void wifiResult(bool connected);
   void save();  // happens by itself every two seconds. Call it before a planned restart
@@ -126,6 +128,7 @@ class App : private ModeHost {
 
   Setup setup_ = Setup::Done;
   std::string wifiPassword_, setupPassword_;
+  std::string wifiTried_, wifiBefore_;  // before: the one to go back to if that does not work
   bool wifiFailed_ = false;
 
   // Worked out from the rest.

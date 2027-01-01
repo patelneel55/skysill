@@ -23,6 +23,7 @@
 
 #include "app.h"
 #include "curl_client.h"
+#include "form.h"
 #include "json.h"
 #include "live_source.h"
 #include "sample_source.h"
@@ -144,7 +145,7 @@ class World {
 
   const bool live_;
   SampleSource source_;
-  CurlClient web_;
+  HttpQueue web_{fetchWithCurl};
   FileStorage files_;
   LiveSource real_{web_, &files_};
   MemoryStorage memory_;
@@ -153,22 +154,6 @@ class World {
   Canvas canvas_;
   double clock_ = static_cast<double>(fixtures::timeAt(.4)), speed_ = 60, joining_ = 0;
 };
-
-std::string decoded(const std::string& s) {
-  std::string out;
-  for (size_t i = 0; i < s.size(); i++) {
-    if (s[i] == '+') out += ' ';
-    else if (s[i] == '%' && i + 2 < s.size()) out += static_cast<char>(std::strtol(s.substr(i + 1, 2).c_str(), nullptr, 16)), i += 2;
-    else out += s[i];
-  }
-  return out;
-}
-void readParams(const std::string& text, std::map<std::string, std::string>& out) {
-  std::istringstream in(text);
-  std::string pair;
-  while (std::getline(in, pair, '&'))
-    if (const size_t eq = pair.find('='); eq != std::string::npos) out[decoded(pair.substr(0, eq))] = decoded(pair.substr(eq + 1));
-}
 
 std::string header(const std::string& head, const std::string& name) {
   std::istringstream in(head);
@@ -205,8 +190,8 @@ std::string respond(std::unique_ptr<World>& world, const std::string& raw, size_
   in >> q.method >> target;
   const size_t mark = target.find('?');
   q.path = target.substr(0, mark);
-  if (mark != std::string::npos) readParams(target.substr(mark + 1), q.params);
-  if (raw.substr(0, headEnd).find("application/x-www-form-urlencoded") != std::string::npos) readParams(raw.substr(headEnd), q.params);
+  if (mark != std::string::npos) readForm(target.substr(mark + 1), q.params);
+  if (raw.substr(0, headEnd).find("application/x-www-form-urlencoded") != std::string::npos) readForm(raw.substr(headEnd), q.params);
 
   q.host = header(raw.substr(0, headEnd), "host");
   q.origin = header(raw.substr(0, headEnd), "origin");
