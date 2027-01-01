@@ -120,7 +120,8 @@ struct Bench {
   Forecast forecast;
   double clock = kSaturday + 13 * 3600 + 900;
   MemoryStorage kept;
-  Modes modes{&kept};
+  Keeper keeper{&kept};
+  Modes modes{keeper};
 
   ModeContext in() {
     const auto now = static_cast<int64_t>(clock);
@@ -134,7 +135,7 @@ struct Bench {
   void push() { modes.down(0, in()); }
   void press() { modes.press(in()); }
   void hold() { modes.hold(in()); }
-  void run(double seconds, double step = 1 / 30.0) { for (double t = 0; t < seconds - 1e-9; t += step) clock += step, modes.step(step, in()); }
+  void run(double seconds, double step = 1 / 30.0) { for (double t = 0; t < seconds - 1e-9; t += step) clock += step, modes.step(step, in()), keeper.due(step) ? modes.save() : void(); }
   Canvas look() { Canvas c; modes.draw(c, in()); return c; }
 };
 bool same(const Canvas& a, const Canvas& b) { return std::equal(a.data(), a.data() + Canvas::kBytes, b.data()); }
@@ -400,7 +401,8 @@ void countdown() {
   b.run(3);
 
   // They are still there after a power cut.
-  Modes again{&b.kept};
+  Keeper after{&b.kept};
+  Modes again{after};
   CHECK_EQ(static_cast<CountdownMode*>(again.find("countdown"))->list(today).size(), size_t{3});
 
   // The one just added is up. Keep it, then remove it.
@@ -456,7 +458,8 @@ void alarm() {
   b.press();
   b.run(3);
   // A power cut while it snoozes: it wakes you all the same.
-  Modes again{&b.kept};
+  Keeper after{&b.kept};
+  Modes again{after};
   again.step(1, b.in());
   CHECK(again.calling());
   at(1, 6, 55);
@@ -467,7 +470,8 @@ void alarm() {
   at(1, 7, 5);
   CHECK(b.is("live"));
   // After a power cut it knows it has already been answered.
-  Modes third{&b.kept};
+  Keeper later{&b.kept};
+  Modes third{later};
   third.step(1, b.in());
   CHECK(!third.calling());
   // Set a little later right after waking: that is for tomorrow.

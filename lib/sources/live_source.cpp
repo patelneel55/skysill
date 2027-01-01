@@ -499,20 +499,24 @@ LookupResult LiveSource::lookup(const std::string& flightNo, const std::string& 
   return key_.empty() ? freeLookup(flightNo, callsign, date) : paidLookup(flightNo, callsign.empty() ? flightNo : callsign, date, eager);
 }
 
-void LiveSource::askSchedule(const std::string& key, Track& t) {
-  if (key_.empty() || clock_ < t.nextAsk) return;
+int LiveSource::askEvery(const Track& t) const {
   const FlightStatus& k = t.known;
   const Utc toDeparture = either(k.estDep, k.schedDep) - clock_;
   const Utc overdue = k.actDep && !k.actArr ? clock_ - either(k.estArr, k.actDep + kDay) : 0;
-  if (overdue > kDay) return;  // nobody will say when it landed
-  int every;
-  if (overdue > kGiveUp) every = 4 * kHour;
-  else if (k.actArr) every = 10 * kMinute;  // gate and bags often come after landing
-  else if (k.cancelled) every = 4 * kHour;
-  else if (k.actDep || t.placed) every = k.estArr - clock_ < 45 * kMinute || !k.actDep ? 5 * kMinute : 10 * kMinute;
-  else every = toDeparture < 3 * kHour ? 20 * kMinute : toDeparture < kDay ? 4 * kHour : 12 * kHour;
-  if (k.actArr && clock_ > k.actArr + 35 * kMinute) return;
-  if (!k.actDep && !t.placed && k.schedDep && toDeparture < -12 * kHour) return;  // it never left, as far as anyone knows
+  if (overdue > kDay) return 0;  // nobody will say when it landed
+  if (k.actArr && clock_ > k.actArr + 35 * kMinute) return 0;
+  if (!k.actDep && !t.placed && k.schedDep && toDeparture < -12 * kHour) return 0;  // it never left, as far as anyone knows
+  if (overdue > kGiveUp) return 4 * kHour;
+  if (k.actArr) return 10 * kMinute;  // gate and bags often come after landing
+  if (k.cancelled) return 4 * kHour;
+  if (k.actDep || t.placed) return k.estArr - clock_ < 45 * kMinute || !k.actDep ? 5 * kMinute : 10 * kMinute;
+  return toDeparture < 3 * kHour ? 20 * kMinute : toDeparture < kDay ? 4 * kHour : 12 * kHour;
+}
+
+void LiveSource::askSchedule(const std::string& key, Track& t) {
+  if (key_.empty() || clock_ < t.nextAsk) return;
+  const int every = askEvery(t);
+  if (!every) return;
   t.nextAsk = clock_ + every;
   if (!pay()) return;
   http_.get(kAeroApi + key + "?ident_type=fa_flight_id", [this, key, version = keyVersion_](int status, const std::string& body) {
@@ -616,9 +620,12 @@ void LiveSource::follow(Track& t) {
     }
     t.usedSighting = s.answered;
   }
-  // Receivers often lose a plane just before it touches down.
-  if (!t.paid && t.placed && !k.actArr && clock_ - t.lastSeen > 10 * kMinute && t.milesLeft < 30 && t.lastAltFt < 8000)
-    k.actArr = k.estArr = t.lastSeen + minutesToLanding(t.milesLeft, k.liveSpeedMph) * kMinute;
+  if (!t.paid && t.placed && !k.actArr && clock_ - t.lastSeen > 10 * kMinute) {
+    // Receivers often lose a plane just before it touches down.
+    if (t.milesLeft < 30 && t.lastAltFt < 8000) k.actArr = k.estArr = t.lastSeen + minutesToLanding(t.milesLeft, k.liveSpeedMph) * kMinute;
+    // Or it landed while the power was off.
+    else if (s.answered && !s.now.airborne && clock_ > k.estArr + 30 * kMinute) k.actArr = k.estArr;
+  }
   k.hasLive = t.placed && !k.actArr && clock_ - t.lastSeen < 2 * kMinute;
 }
 
@@ -633,6 +640,11 @@ void LiveSource::refresh(const std::string& key, TrackedFlight& f, Utc now) {
     findAirport(f.origin, t.leg.from);
     findAirport(f.dest, t.leg.to);
     if (!t.paid) t.date = key.substr(key.find('|') + 1, 10);
+    if (f.updatedAt) {  // known from before a restart, so go on from there
+      t.placed = !t.paid && f.actDep;
+      t.lastSeen = f.updatedAt;
+      t.nextAsk = f.updatedAt + askEvery(t);  // without paying for the same answer again
+    }
   }
   if (t.paid) askSchedule(key, t);
   follow(t);

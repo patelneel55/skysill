@@ -1,6 +1,6 @@
 // Runs the real display code on this computer and serves it to a browser.
 // Starts with live flights; the page can switch to made-up ones.
-// Alarms and countdowns set with live flights are kept in build/saved.
+// With live flights, everything the device remembers is kept in build/saved.
 // Usage: sim [port]. Run from the project folder. Only this computer can connect.
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -42,7 +42,10 @@ class FileStorage : public Storage {
   void write(const std::string& name, const std::string& value) override {
     mkdir("build", 0755);
     mkdir("build/saved", 0755);
-    std::ofstream(path(name)) << value;
+    // Whole or not at all, should it be stopped halfway.
+    const std::string next = path(name + ".new");
+    if (std::ofstream f(next); !(f << value) || !f.flush()) return;
+    std::rename(next.c_str(), path(name).c_str());
   }
 
  private:
@@ -61,7 +64,7 @@ class World {
       app_.startSetup("48291730");
       return;
     }
-    app_.setHome({"Hoboken, New Jersey", 40.744, -74.032});
+    if (app_.needsSetup()) app_.setHome({"Hoboken, New Jersey", 40.744, -74.032});
     if (live_) return;
     app_.setKey("sample");
     for (const auto& [person, number] : {std::pair{"LEAH", "UA2834"}, {"MAYA", "AS386"}, {"ARJUN", "BA117"}}) {
@@ -221,7 +224,10 @@ std::string respond(std::unique_ptr<World>& world, const std::string& raw, size_
     bool ok = true;
     static const std::map<std::string, Start> starts = {
         {"live", Start::Live}, {"livefirsttime", Start::LiveFirstTime}, {"reset", Start::Samples}, {"firsttime", Start::SamplesFirstTime}};
-    if (const auto s = starts.find(what); s != starts.end()) world = std::make_unique<World>(s->second);
+    if (const auto s = starts.find(what); s != starts.end()) {
+      world->app().save();
+      world = std::make_unique<World>(s->second);
+    }
     else ok = world->command(what, std::atof(q.params["value"].c_str()), std::atoi(q.params["id"].c_str()));
     world->step(0);
     if (ok) r = {200, "application/json", world->json()};
@@ -266,6 +272,7 @@ bool serve(std::unique_ptr<World>& world, Client& c) {
 int main(int argc, char** argv) {
   const int port = argc > 1 ? std::atoi(argv[1]) : 8032;
   std::signal(SIGPIPE, SIG_IGN);
+  umask(077);  // what it saves can include a FlightAware key and an address
   const int listener = socket(AF_INET, SOCK_STREAM, 0), yes = 1;
   setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
   sockaddr_in addr{};

@@ -69,7 +69,7 @@ class LiveSource : public FlightSource {
     bool placed = false;  // seen in the air, on this route
     std::string date;     // the day it leaves, at the origin
     Utc nextAsk = 0, usedSighting = 0, lastSeen = 0, used = 0;
-    double milesLeft = 0, lastAltFt = 0;
+    double milesLeft = 1e9, lastAltFt = 0;
   };
 
   Routes& routes(const std::string& callsign);
@@ -87,6 +87,7 @@ class LiveSource : public FlightSource {
   bool pay();  // counts one FlightAware lookup, or refuses
   void paidAnswer(int status, int keyVersion);  // gives it back if they did not do the work
   void keepCount();
+  int askEvery(const Track&) const;  // seconds between paid questions, 0 when there is nothing left to ask
   void askSchedule(const std::string& key, Track&);
 
   HttpClient& http_;

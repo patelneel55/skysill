@@ -12,6 +12,8 @@
 using Logo = std::array<uint8_t, 24 * 24 * 3>;  // RGB rows, black is off
 
 using Utc = int64_t;  // seconds since 1970, 0 = unknown
+// False until the device has been online to learn the time, as after a power cut.
+inline bool clockIsSet(Utc now) { return now >= 1600000000; }
 
 enum class Phase { Scheduled, Delayed, Boarding, Climb, Cruise, Descent, Landed, Done, Cancelled, Diverted };
 const char* phaseName(Phase);

@@ -98,6 +98,7 @@ class Mode {
   virtual bool leaving() const { return false; }  // finished, so go back to the flights
   virtual float light() const { return 0; }       // 1 lifts the brightness all the way up
 
+  virtual bool needsClock() const { return false; }     // means nothing until the time is known
   virtual bool wantsPlanes() const { return false; }    // fetch these while it is open
   virtual bool wantsForecast() const { return false; }
 

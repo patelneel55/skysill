@@ -16,6 +16,7 @@
 #include "modes.h"
 #include "sky.h"
 #include "source.h"
+#include "state.h"
 #include "storage.h"
 #include "web_data.h"
 
@@ -37,28 +38,14 @@ struct Response {
   std::string type = "application/json", body;
 };
 
-struct Entry {
-  TrackedFlight flight;
-  std::string key;   // empty while waiting for the airline's schedule
-  std::string date;  // as entered, YYYY-MM-DD at the origin
-  std::string originZone, destZone;
-  bool pickup = false;
-  bool choose = false;  // the schedule is out, and the number is used twice that day
-};
-
-struct Place {
-  std::string name;
-  double lat = 0, lon = 0;
-  bool known() const { return !name.empty(); }
-};
-
 enum class Setup { NeedsWifi, Connecting, Connected, Done };
 
 class App : private ModeHost {
  public:
-  // Without a client, drive times are guesses, logos are colored tails and the
-  // weather is clear. Without storage, alarms and countdowns are forgotten.
-  explicit App(FlightSource& source, HttpClient* http = nullptr, Storage* storage = nullptr) : source_(source), web_(http), modes_(storage) {}
+  // Picks up where it was when the power went, from what is in storage. Without
+  // storage it forgets. Without a client, drive times are guesses, logos are
+  // colored tails and the weather is clear.
+  explicit App(FlightSource&, HttpClient* = nullptr, Storage* = nullptr);
   App(const App&) = delete;  // web answers point back here
 
   Response handle(const Request&, Utc now);
@@ -66,13 +53,15 @@ class App : private ModeHost {
 
   // Null, or the reason the flight could not be added.
   const char* add(const std::string& person, const FlightMatch&, const std::string& date, bool pickup, Utc now);
-  void setKey(const std::string& key) { key_ = key, changed_ = true; }  // FlightAware, empty for none
+  void setKey(const std::string& key) { state_.key = key, changed_ = true; }  // FlightAware, empty for none
   void setHome(Place);
-  void startSetup(const std::string& setupPassword);  // 8 digits, new each time
+  bool needsSetup() const { return !state_.home.known(); }  // new, or stopped halfway
+  void startSetup(const std::string& setupPassword);  // 8 digits, new each time. Forgets everything
   Setup setup() const { return setup_; }
-  const std::string& wifiName() const { return wifi_; }
+  const std::string& wifiName() const { return state_.wifi; }
   const std::string& wifiPassword() const { return wifiPassword_; }  // only while connecting
   void wifiResult(bool connected);
+  void save();  // happens by itself every two seconds. Call it before a planned restart
 
   // The knob and button. Whatever reads them reports here.
   Controls& controls() { return controls_; }
@@ -80,7 +69,7 @@ class App : private ModeHost {
 
   Display& display() { return display_; }
   const DisplayInput& input() const { return in_; }
-  const std::vector<Entry>& entries() const { return entries_; }
+  const std::vector<Entry>& entries() const { return state_.entries; }
   double brightness() const;
   Drive drive(const std::string& airport) const { return web_.drive(airport); }
 
@@ -93,6 +82,7 @@ class App : private ModeHost {
   int homeOffset(Utc now) const;  // seconds from UTC to the clock at home
   bool isNight(Utc now) const;
   bool alerting() const;
+  bool waitingForClock() const;
   void act(const Input&);
   void dismiss();
   void follow(const OverheadPlane&) override;
@@ -103,7 +93,7 @@ class App : private ModeHost {
 
   // web_api.cpp
   Response route(const Request&, Utc now);
-  std::string state(Utc now) const;
+  std::string stateJson(Utc now) const;
   Response lookup(const Request&, Utc now);
   Response addFlight(const Request&, Utc now);
   Response changeFlight(const Request&);
@@ -124,14 +114,10 @@ class App : private ModeHost {
 
   FlightSource& source_;
   WebData web_;
-  std::vector<Entry> entries_;
+  Keeper keeper_;
+  State state_;  // everything that survives a power cut, apart from what each mode saves
   std::vector<Entry> removed_;  // the last one, for undo
-  std::vector<std::string> people_;
   int nextId_ = 1;
-  Place home_;
-  std::string homeZone_;
-  std::string key_;
-  DisplayInput in_;  // has the settings
   Display display_;
   Controls controls_;
   Modes modes_;
@@ -139,12 +125,14 @@ class App : private ModeHost {
   Random random_;
 
   Setup setup_ = Setup::Done;
-  std::string wifi_ = "Home", wifiPassword_, setupPassword_;
+  std::string wifiPassword_, setupPassword_;
   bool wifiFailed_ = false;
 
   // Worked out from the rest.
   Utc now_ = 0;
   bool changed_ = true;  // so work it out again, without waiting for the next second
+  DisplayInput in_;
+  std::string homeZone_;
   int64_t local_ = 0;  // the clock at home, as seconds since 1970 there
   std::vector<ClockCity> cities_;
   SunTimes sun_;

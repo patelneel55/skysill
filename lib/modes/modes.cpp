@@ -5,22 +5,27 @@
 #include "registry.h"
 
 namespace {
-constexpr double kSaveEvery = 2;  // seconds. Flash memory wears out if every step of the knob is written.
+const char* const kWhichIsOn = "mode";  // the name of that record. No mode may have this id.
 }
 
-Modes::Modes(Storage* storage) : storage_(storage) { build(); }
-
-void Modes::build() {
+void Modes::restart() {
   kept_.clear();
   current_ = 0;
   menu_ = {};
   for (const auto& f : menuFolders())
     for (const auto& i : f.items) {
       if (find(i.id)) continue;
-      Kept k{i.id, i.make(), storage_ ? storage_->read(i.id) : ""};
-      if (!k.saved.empty()) k.mode->restore(k.saved);
-      kept_.push_back(std::move(k));
+      kept_.push_back({i.id, i.make()});
+      if (const std::string was = keeper_.load(i.id); !was.empty()) kept_.back().mode->restore(was);
     }
+  reopen_ = keeper_.load(kWhichIsOn);
+}
+
+void Modes::reopen(const ModeContext& in) {
+  const std::string was = std::move(reopen_);
+  reopen_.clear();
+  for (const auto& f : menuFolders())
+    for (const auto& i : f.items) if (was == std::string(i.id) + " " + std::to_string(i.option)) return open(i.id, in, i.option);
 }
 
 Mode* Modes::find(const std::string& id) {
@@ -29,18 +34,9 @@ Mode* Modes::find(const std::string& id) {
 }
 
 void Modes::save() {
-  if (!storage_) return;
-  for (auto& k : kept_) {
-    std::string now = k.mode->saved();
-    if (now == k.saved) continue;
-    storage_->write(k.id, now);
-    k.saved = std::move(now);
-  }
-}
-
-void Modes::forget() {
-  if (storage_) for (const auto& k : kept_) if (!k.saved.empty()) storage_->write(k.id, "");
-  build();
+  for (const auto& k : kept_) keeper_.keep(k.id, k.mode->saved());
+  // One that is calling only interrupts, and comes back by itself if it should.
+  if (reopen_.empty() && !current().calling()) keeper_.keep(kWhichIsOn, current_ ? std::string(id()) + " " + std::to_string(current().option()) : "");
 }
 
 const char* Modes::name() const {
@@ -108,6 +104,7 @@ void Modes::hold(const ModeContext& in) {
 
 void Modes::step(double dt, const ModeContext& in, bool hidden) {
   in.random.stir(static_cast<uint32_t>(dt * 1e6));  // so that no two evenings are the same
+  if (!reopen_.empty()) reopen(in);
   menuTime_ += dt;
   for (auto& k : kept_) k.mode->background(dt, in);
   // Whatever else was on, this is what you were waiting for.
@@ -119,7 +116,6 @@ void Modes::step(double dt, const ModeContext& in, bool hidden) {
       }
   if (!menu_.open && (!hidden || calling())) current().step(dt, in);
   if (!menu_.open && current().leaving()) home();
-  if ((sinceSaved_ += dt) > kSaveEvery) save(), sinceSaved_ = 0;
 }
 
 void Modes::draw(Canvas& c, const ModeContext& in) const {

@@ -16,6 +16,7 @@ class WindowSeatMode : public Mode {
   void click(const ModeContext&) override;
   void step(double dt, const ModeContext&) override;
   void draw(Canvas&, const ModeContext&) const override;
+  bool needsClock() const override { return true; }
   bool wantsForecast() const override { return true; }
 
  private:

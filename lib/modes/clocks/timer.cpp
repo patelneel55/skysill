@@ -1,6 +1,7 @@
 #include "clocks/timer.h"
 
 #include <cstdio>
+#include <cstdlib>
 
 #include "art.h"
 
@@ -17,6 +18,11 @@ float climb(float progress) { return std::min(1.f, std::min(progress, 1 - progre
 void TimerMode::reset() {
   s_.done = -1;
   s_.left = s_.minutes * 60;
+}
+
+void TimerMode::restore(const std::string& text) {
+  s_.minutes = std::clamp(std::atoi(text.c_str()) / 5 * 5, kLeast, kMost);
+  reset();
 }
 
 void TimerMode::turn(int by, const ModeContext&) {

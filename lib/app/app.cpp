@@ -12,8 +12,6 @@
 #include "timezone.h"
 
 namespace {
-constexpr size_t kMaxFlights = 12, kMaxPeople = 12, kMaxName = 12;
-
 uint32_t airlineColor(const std::string& code) {
   static const std::map<std::string, uint32_t> colors = {
       {"AA", 0x4a78ff}, {"DL", 0xe0364c}, {"AS", 0x28a99a}, {"B6", 0x3f7bff}, {"WN", 0xffb020}, {"BA", 0x4a78ff},
@@ -24,11 +22,21 @@ uint32_t airlineColor(const std::string& code) {
 
 }  // namespace
 
+App::App(FlightSource& source, HttpClient* http, Storage* storage) : source_(source), web_(http), keeper_(storage), state_(loadState(keeper_)), modes_(keeper_) {
+  if (!state_.entries.empty()) nextId_ = state_.entries.back().flight.id + 1;
+  setHome(state_.home);
+}
+
+void App::save() {
+  saveState(keeper_, state_);
+  modes_.save();
+}
+
 void App::setHome(Place p) {
   changed_ = true;
-  home_ = std::move(p);
-  homeZone_ = home_.known() ? zoneNear(home_.lat, home_.lon) : "";
-  if (home_.known()) web_.setHome(home_.lat, home_.lon);
+  state_.home = std::move(p);
+  homeZone_ = state_.home.known() ? zoneNear(state_.home.lat, state_.home.lon) : "";
+  if (state_.home.known()) web_.setHome(state_.home.lat, state_.home.lon);
   else web_.clearHome();
 }
 
@@ -50,12 +58,11 @@ void App::resolve(Entry& e, const FlightMatch& m) {
   f.registration = m.registration;
   f.origin = m.origin;
   f.dest = m.dest;
-  f.map = makeRouteMap(m.origin, m.dest);
 }
 
 const char* App::problemWith(const std::string& person, const std::string& flightNo, const std::string& date) const {
-  if (entries_.size() >= kMaxFlights) return "The display holds 12 flights. Remove one first.";
-  for (const auto& e : entries_)
+  if (state_.entries.size() >= kMaxFlights) return "The display holds 12 flights. Remove one first.";
+  for (const auto& e : state_.entries)
     if (e.flight.person == person && e.flight.flightNo == flightNo && e.date == date) return "That flight is already on the list.";
   return nullptr;
 }
@@ -72,10 +79,10 @@ const char* App::add(const std::string& rawName, const FlightMatch& m, const std
   e.date = date;
   e.pickup = pickup;
   resolve(e, m);
-  entries_.push_back(e);
-  if (std::find(people_.begin(), people_.end(), person) == people_.end()) {
-    people_.insert(people_.begin(), person);
-    if (people_.size() > kMaxPeople) people_.pop_back();
+  state_.entries.push_back(e);
+  if (std::find(state_.people.begin(), state_.people.end(), person) == state_.people.end()) {
+    state_.people.insert(state_.people.begin(), person);
+    if (state_.people.size() > kMaxPeople) state_.people.pop_back();
   }
   changed_ = true;
   refresh(now);
@@ -83,40 +90,47 @@ const char* App::add(const std::string& rawName, const FlightMatch& m, const std
 }
 
 void App::refresh(Utc now) {
-  source_.setKey(key_);
+  source_.setKey(state_.key);
+  in_.settings = state_.settings;
   in_.flights.clear();
-  for (auto& e : entries_) {
+  if (!clockIsSet(now)) {  // nothing can be said about a flight yet, or asked
+    in_.overhead.clear();
+    in_.overheadKnown = false;
+    dimmed_ = state_.settings.night;  // rather than light up a bedroom at 3 in the morning
+    return;
+  }
+  for (auto& e : state_.entries) {
     TrackedFlight& f = e.flight;
     if (e.key.empty()) {  // the source decides cheaply when it is still too early
       const auto found = source_.lookup(f.flightNo, e.date, now, false);
       e.choose = found.matches.size() > 1;  // never guess which one was meant
       if (found.matches.size() == 1) resolve(e, found.matches[0]);
     }
-    if (!e.key.empty()) {
-      const std::string route = f.origin + f.dest;
-      source_.refresh(e.key, f, now);
-      if (f.origin + f.dest != route) {  // the first guess at the route was wrong
-        Airport a;
+    if (!e.key.empty()) source_.refresh(e.key, f, now);
+    if (const std::string route = f.origin + f.dest; route != e.mapped) {
+      Airport a;
+      if (!e.mapped.empty()) {  // the first guess at the route was wrong
         if (findAirport(f.origin, a)) e.originZone = a.zone;
         if (findAirport(f.dest, a)) e.destZone = a.zone;
-        f.map = makeRouteMap(f.origin, f.dest);
       }
+      f.map = makeRouteMap(f.origin, f.dest);
+      e.mapped = route;
     }
     f.driveMin = -1;
     if (e.pickup && !f.dest.empty()) {
       web_.askDrive(f.dest, now);
       const int minutes = web_.drive(f.dest).minutes;
-      if (minutes >= 0) f.driveMin = minutes + in_.settings.extraMin;
+      if (minutes >= 0) f.driveMin = minutes + state_.settings.extraMin;
     }
     paint(f, airlineOf(f.flightNo), now);
     in_.flights.push_back(f);
   }
   // Planes overhead show when nobody is flying, or when someone is choosing one
   // to follow, so that is when to ask for them.
-  const bool idle = std::none_of(in_.flights.begin(), in_.flights.end(), [&](const TrackedFlight& f) { return isActive(f, now, in_.settings) || needsAlert(f); });
+  const bool idle = std::none_of(in_.flights.begin(), in_.flights.end(), [&](const TrackedFlight& f) { return isActive(f, now, state_.settings) || needsAlert(f); });
   Overhead up;
   const bool choosing = modes_.current().wantsPlanes() && !followed_.on;
-  if (home_.known()) up = source_.overhead(home_.lat, home_.lon, in_.settings.overheadRadiusMi, choosing || (idle && in_.settings.enabled(Screen::Overhead)), now);
+  if (state_.home.known()) up = source_.overhead(state_.home.lat, state_.home.lon, state_.settings.overheadRadiusMi, choosing || (idle && state_.settings.enabled(Screen::Overhead)), now);
   in_.overhead = std::move(up.planes);
   in_.overheadKnown = up.known;
   if (modes_.current().wantsForecast()) web_.askForecast(now);
@@ -126,11 +140,11 @@ void App::refresh(Utc now) {
 
 int App::homeOffset(Utc now) const {
   const char* rule = zoneRule(homeZone_);
-  return rule ? utcOffset(rule, now) : in_.settings.utcOffsetMin * 60;
+  return rule ? utcOffset(rule, now) : state_.settings.utcOffsetMin * 60;
 }
 
 bool App::isNight(Utc now) const {
-  const Settings& s = in_.settings;
+  const Settings& s = state_.settings;
   if (!s.night || s.nightFrom == s.nightTo) return false;
   const int hour = static_cast<int>(((now + homeOffset(now)) / 3600) % 24);
   return s.nightFrom < s.nightTo ? hour >= s.nightFrom && hour < s.nightTo : hour >= s.nightFrom || hour < s.nightTo;
@@ -144,18 +158,20 @@ void App::frame(Utc now, double dt, Canvas& c) {
     refreshClocks(now);
     display_.update(in_, now);
   }
+  if (keeper_.due(dt)) save();
   const auto inputs = controls_.update(dt);  // taken even during setup, so they do not pile up
   if (setup_ == Setup::Done) {
     // First the time that has passed, then what was done by the end of it.
     modes_.step(dt, context(), alerting());
     for (const Input& i : inputs) act(i);
-    if (alerting() || modes_.showsFlights()) display_.frame(in_, dt, c);
+    if (waitingForClock()) c.clear(), drawMessage(c, {}, "FINDING THE TIME", "ONE MOMENT", "WAITING FOR WI-FI");
+    else if (alerting() || modes_.showsFlights()) display_.frame(in_, dt, c);
     else modes_.draw(c, context());
     if ((brightnessShown_ -= dt) > 0) drawBrightness(c, static_cast<int>(brightness() * 100 + .5));
     return;
   }
   c.clear();
-  if (setup_ == Setup::Connecting) return drawMessage(c, {}, "CONNECTING TO", upper(wifi_).substr(0, 21), "ONE MOMENT");
+  if (setup_ == Setup::Connecting) return drawMessage(c, {}, "CONNECTING TO", upper(state_.wifi).substr(0, 21), "ONE MOMENT");
   if (setup_ == Setup::Connected) return drawMessage(c, {std::string("http://") + kAddress, "", ""}, "SCAN TO FINISH", upper(kAddress), "OR OPEN ON PHONE");
   // The password keeps the home Wi-Fi password private while it is being sent.
   drawMessage(c, {std::string("WIFI:T:WPA;S:") + kSetupNetwork + ";P:", setupPassword_, ";;"},
@@ -167,20 +183,24 @@ void App::frame(Utc now, double dt, Canvas& c) {
 // A mode that is calling, such as the alarm, comes first. The alert waits behind it.
 bool App::alerting() const { return !modes_.calling() && std::any_of(in_.flights.begin(), in_.flights.end(), needsAlert); }
 
+// The router takes longer to start than the display. Anything that does not need
+// the time, such as a game, can be used meanwhile.
+bool App::waitingForClock() const { return !clockIsSet(now_) && (modes_.showsFlights() || modes_.needsClock()); }
+
 ModeContext App::context() {
-  return {random_, *this, now_, local_, controls_.holding(), in_.overhead, in_.overheadKnown, in_.settings.overheadRadiusMi,
+  return {random_, *this, now_, local_, controls_.holding(), in_.overhead, in_.overheadKnown, state_.settings.overheadRadiusMi,
           in_.following ? &in_.followed : nullptr, cities_, sun_, web_.forecast()};
 }
 
 double App::brightness() const {
-  const double usual = (dimmed_ ? in_.settings.nightBrightness : in_.settings.brightness) / 100.0;
+  const double usual = (dimmed_ ? state_.settings.nightBrightness : state_.settings.brightness) / 100.0;
   return usual + (1 - usual) * modes_.current().light();
 }
 
 void App::act(const Input& i) {
   changed_ = true;
   if (i.gesture == Gesture::HeldTurn) {  // the same everywhere
-    int& b = dimmed_ ? in_.settings.nightBrightness : in_.settings.brightness;
+    int& b = dimmed_ ? state_.settings.nightBrightness : state_.settings.brightness;
     b = std::clamp(((b + 5) / 10 + i.by) * 10, 10, 100);
     brightnessShown_ = 1.3;
     return;
@@ -189,6 +209,7 @@ void App::act(const Input& i) {
     if (i.gesture == Gesture::Press) dismiss();
     return;
   }
+  if (waitingForClock() && i.gesture != Gesture::Press && i.gesture != Gesture::ButtonHold) return;
   const Slide* slide = display_.rotator().current();
   const bool live = modes_.showsFlights();
   const ModeContext now = context();
@@ -230,7 +251,7 @@ void App::act(const Input& i) {
 void App::dismiss() {
   const Slide* slide = display_.rotator().current();
   if (!slide || slide->screen != Screen::Alert) return;
-  for (auto& e : entries_) if (e.flight.id == slide->flightId) e.flight.dismissed = true;
+  for (auto& e : state_.entries) if (e.flight.id == slide->flightId) e.flight.dismissed = true;
   for (auto& f : in_.flights) if (f.id == slide->flightId) f.dismissed = true;
   display_.update(in_, now_);
 }
@@ -267,7 +288,7 @@ void App::refreshFollowed(Utc now) {
   if (route) source_.refresh(followed_.key, f, now);
   const PlaneSighting& last = followed_.last;
   const Utc heard = std::max(last.at, followed_.since);
-  if (route ? !isActive(f, now, in_.settings) : now - heard > kForgetSec) {
+  if (route ? !isActive(f, now, state_.settings) : now - heard > kForgetSec) {
     followed_ = {};
     in_.following = false;
     return;
@@ -282,7 +303,7 @@ void App::refreshFollowed(Utc now) {
   out.flight = makeView(f, now);
   out.hasRoute = route;
   out.lost = now - heard > kLostSec;
-  out.distanceMi = last.at ? milesBetween(home_.lat, home_.lon, last.lat, last.lon) : followed_.plane.distanceMi;
+  out.distanceMi = last.at ? milesBetween(state_.home.lat, state_.home.lon, last.lat, last.lon) : followed_.plane.distanceMi;
   if (!route) {
     out.flight.altFt = last.at ? last.altFt : followed_.plane.altFt;
     out.flight.speedMph = last.speedMph;
@@ -295,7 +316,7 @@ void App::refreshClocks(Utc now) {
   const auto minuteOf = [&](const char* rule) { return static_cast<int>(((now + utcOffset(rule, now)) / 60) % 1440); };
   const int offset = homeOffset(now);
   local_ = now + offset;
-  sun_ = home_.known() ? sunTimes(home_.lat, home_.lon, local_ / 86400, offset) : SunTimes{};
+  sun_ = state_.home.known() ? sunTimes(state_.home.lat, state_.home.lon, local_ / 86400, offset) : SunTimes{};
   cities_.clear();
   cities_.push_back({"HOME", "", static_cast<int>(local_ % 86400 / 60)});
   const auto add = [&](const std::string& airport, const std::string& who) {
@@ -318,18 +339,16 @@ void App::refreshClocks(Utc now) {
 void App::startSetup(const std::string& setupPassword) {
   setup_ = Setup::NeedsWifi;
   setupPassword_ = setupPassword;
-  wifi_.clear();
   wifiFailed_ = false;
-  entries_.clear();
-  removed_.clear();
-  people_.clear();
+  keeper_.forget();
+  state_ = {};
+  state_.wifi.clear();
   setHome({});
+  removed_.clear();
   web_.forget();
-  key_.clear();
-  in_.settings = {};
   followed_ = {};
-  in_.following = false;
-  modes_.forget();
+  in_ = {};
+  modes_.restart();
   changed_ = true;
 }
 

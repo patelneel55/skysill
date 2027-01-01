@@ -54,7 +54,9 @@ There is one knob, which also clicks, and one button.
 | **Games** | **Land the plane**, with the knob as your height. **Guess the tail** and **Guess the route**. **Air traffic control**: clear planes to land without letting two meet or one run dry. A **reaction test** for up to four people. |
 | **Scenes** | Night sky, sunset clouds, a runway at dusk, northern lights, a city at night and a rainy window. Click to show the time. **Window seat** is the view past the wing, with your real weather, sunrise and sunset: turn to look up to a day ahead or back. **Fireworks** go up when you click. |
 
-The timer and the alarm keep going while you do something else, and take over the display when it's time. When the alarm is up, the button snoozes it for nine minutes and a click stops it. It makes no sound. Alarms and countdowns are kept through a power cut.
+The timer and the alarm keep going while you do something else, and take over the display when it's time. When the alarm is up, the button snoozes it for nine minutes and a click stops it. It makes no sound.
+
+**It remembers.** After a power cut, Skysill carries on where it was: your flights, including ones already in the air, your settings and location, the FlightAware key, alarms, countdowns, and the clock or scene that was on. A timer that was running, a game in progress and a plane picked from the radar are not kept.
 
 The design these follow is in [`docs/knob`](docs/knob).
 
@@ -77,7 +79,7 @@ You need a C++17 compiler, `make` and `curl`. It has been run on macOS so far.
 make sim
 ```
 
-Then open <http://localhost:8032>. The page shows the display with its knob and button, next to the phone page, starting with live flights. You can switch to sample flights to speed up time, delay, cancel or divert a flight, or go through first-time setup. Alarms and countdowns set with live flights are kept in `build/saved`. Nothing else is saved when you stop it.
+Then open <http://localhost:8032>. The page shows the display with its knob and button, next to the phone page, starting with live flights. You can switch to sample flights to speed up time, delay, cancel or divert a flight, or go through first-time setup. What the display remembers with live flights is kept in `build/saved`, which can include your location and FlightAware key. Git ignores that folder. Delete it to start afresh. Sample flights and first-time setup save nothing.
 
 | Command | What it does |
 |---|---|
@@ -106,10 +108,16 @@ Skysill works without an account. The free route lists are sometimes wrong, so i
 
 - Build it for the ESP32-S3 and drive a real panel. Log how long each screen takes to draw, and make the maps of real flights outside the drawing loop: one can take a few tenths of a second. Everything in `App` belongs to one thread, so the web server has to hand its requests to the drawing loop, along with their `Host` and `Origin` headers.
 - Read the real knob and button. They work in the simulator, but nothing reads the hardware yet.
-- Save flights and settings, which are currently lost on every restart. Alarms, countdowns and the count of FlightAware lookups are saved, but the device still needs its own `Storage`.
+- Give the device its own [`Storage`](lib/core/storage.h), on top of the ESP32's NVS. Names stay within its 15 characters and records within its 4,000 bytes. At the start, call `startSetup` if `needsSetup()`, and consider flash encryption, since the FlightAware key is among what is saved.
 - Test FlightAware with a real key. It is written from their documentation and tested against sample answers.
 - Host `web/locate.html`, so "Use my location" can use the phone's GPS. Until then you search for your address.
 - Get the arrival weather for real flights. Only the sample flights have it.
+
+## What it remembers
+
+Everything that must survive a power cut, apart from what belongs to one mode, is in `State` ([`state.h`](lib/app/state.h)). `App` works the rest out from that, the time and the web. To remember something new, add a field there and to the matching list in [`state.cpp`](lib/app/state.cpp), which both writes and reads. Saves from before the field existed still load. A mode keeps its own things with `saved()` and `restore()`.
+
+[`Keeper`](lib/core/keeper.h) does the writing: every two seconds at most, and only the records that changed. Each flight is a record of its own, and damage to one record loses only that one. [`test_saving.cpp`](test/test_saving.cpp) pulls the plug in the middle of things.
 
 ## Adding a flight screen or a setting
 

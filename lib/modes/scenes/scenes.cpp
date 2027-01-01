@@ -13,7 +13,7 @@ void SceneMode::turn(int by, const ModeContext&) { scene_ = wrapInt(scene_ + by,
 
 void SceneMode::draw(Canvas& c, const ModeContext& in) const {
   drawScene(c, scene_, t_);
-  if (!clock_) return;
+  if (!clock_ || !clockIsSet(in.local)) return;
   c.text(kSmall, clockText(in.minute()), 127, 1, kBlack, Align::Right);
   c.text(kSmall, clockText(in.minute()), 126, 0, kWhite, Align::Right);
 }

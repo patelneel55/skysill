@@ -30,6 +30,7 @@ class CountdownMode : public Mode {
   void step(double dt, const ModeContext&) override { t_.step(dt); }
   void background(double dt, const ModeContext&) override;
   void draw(Canvas&, const ModeContext&) const override;
+  bool needsClock() const override { return true; }
   std::string saved() const override;
   void restore(const std::string&) override;
 

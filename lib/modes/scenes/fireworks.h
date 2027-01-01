@@ -1,6 +1,9 @@
 // Each click sends one up, and turning changes the color. Left alone, it puts
 // on a slow show by itself.
 #pragma once
+#include <algorithm>
+#include <cstdlib>
+
 #include "mode.h"
 
 struct Shell {
@@ -24,6 +27,8 @@ class FireworksMode : public Mode {
   void click(const ModeContext&) override;
   void step(double dt, const ModeContext&) override;
   void draw(Canvas&, const ModeContext&) const override;
+  std::string saved() const override { return color_ ? std::to_string(color_) : ""; }
+  void restore(const std::string& text) override { color_ = std::clamp(std::atoi(text.c_str()), 0, kShellColors - 1); }
 
  private:
   void launch(Random&);

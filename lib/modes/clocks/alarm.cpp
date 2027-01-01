@@ -10,7 +10,6 @@ namespace {
 constexpr double kSettleSeconds = 5;
 constexpr float kAfterSnooze = .55f;  // how bright it comes back, and then it takes a minute to the top
 constexpr int64_t kJustWoken = 3 * 3600;
-constexpr int64_t kClockIsSet = 1600000000;  // before this, the device has not been online to learn the time
 }  // namespace
 
 int Alarm::into(int64_t local, int64_t& morning) const {
@@ -43,7 +42,7 @@ void Alarm::stop(int64_t local) {
 }
 
 void Alarm::step(double dt, int64_t local) {
-  if (local < kClockIsSet) return;
+  if (!clockIsSet(local)) return;
   int64_t morning;
   const int since = into(local, morning);
   if (settling_ > 0) {

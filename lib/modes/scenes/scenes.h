@@ -17,12 +17,14 @@ void drawScene(Canvas&, int scene, float t);
 
 class SceneMode : public Mode {
  public:
-  void open(int option, const ModeContext&) override { scene_ = option, clock_ = false, t_.restart(); }
+  void open(int option, const ModeContext&) override { scene_ = option, t_.restart(); }
   int option() const override { return scene_; }
   void turn(int by, const ModeContext&) override;
   void click(const ModeContext&) override { clock_ = !clock_; }
   void step(double dt, const ModeContext&) override { t_.step(dt); }
   void draw(Canvas&, const ModeContext&) const override;
+  std::string saved() const override { return clock_ ? "clock" : ""; }
+  void restore(const std::string& text) override { clock_ = text == "clock"; }
 
  private:
   int scene_ = 0;

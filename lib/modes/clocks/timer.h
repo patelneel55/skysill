@@ -21,6 +21,8 @@ class TimerMode : public Mode {
   bool back(const ModeContext&) override;
   void background(double dt, const ModeContext&) override;
   void draw(Canvas& c, const ModeContext&) const override { drawTimer(c, s_); }
+  std::string saved() const override { return std::to_string(s_.minutes); }
+  void restore(const std::string&) override;
   bool calling() const override { return s_.done >= 0; }
   bool leaving() const override { return leaving_; }
 

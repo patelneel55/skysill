@@ -48,6 +48,7 @@ class AlarmMode : public Mode {
   bool back(const ModeContext&) override;
   void background(double dt, const ModeContext&) override;
   void draw(Canvas&, const ModeContext&) const override;
+  bool needsClock() const override { return true; }
   bool calling() const override { return alarm_.state() == Alarm::State::Rising; }
   bool leaving() const override { return leaving_; }
   float light() const override { return calling() ? alarm_.dawn() : 0; }

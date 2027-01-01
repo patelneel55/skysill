@@ -13,6 +13,7 @@
 
 namespace {
 Response failure(int status, const std::string& message) { return {status, "application/json", JsonWriter().object().field("error", message).end().text()}; }
+Response noClock() { return failure(503, "The display is still finding out what time it is. Try again in a minute."); }
 
 // Anyone on the Wi-Fi can use the page, but other websites that they visit must
 // not. A browser says which site a form came from. It also says which address it
@@ -69,7 +70,7 @@ Response App::handle(const Request& r, Utc now) {
   if (out.status != 200 || !out.body.empty()) return out;
   refresh(now);
   changed_ = true;
-  out.body = state(now);  // every change answers with the new state
+  out.body = stateJson(now);  // every change answers with the new state
   return out;
 }
 
@@ -91,10 +92,11 @@ Response App::route(const Request& r, Utc now) {
 }
 
 Response App::lookup(const Request& r, Utc now) {
+  if (!clockIsSet(now)) return noClock();
   const std::string number = flightNumber(get(r, "flight")), date = get(r, "date");
   if (number.empty()) return failure(400, "Enter a flight number like UA2834: the airline's two letters, then the number.");
   if (date.size() != 10) return failure(400, "Choose the day the flight leaves.");
-  source_.setKey(key_);
+  source_.setKey(state_.key);
   const LookupResult found = source_.lookup(number, date, now);
   web_.askLogo(airlineOf(number), now);
   switch (found.status) {
@@ -121,6 +123,7 @@ Response App::lookup(const Request& r, Utc now) {
 }
 
 Response App::addFlight(const Request& r, Utc now) {
+  if (!clockIsSet(now)) return noClock();
   const std::string number = flightNumber(get(r, "flight")), date = get(r, "date"), key = get(r, "key");
   if (number.empty() || date.size() != 10) return failure(400, "Look the flight up first.");
   FlightMatch match;
@@ -138,11 +141,11 @@ Response App::addFlight(const Request& r, Utc now) {
 
 Response App::changeFlight(const Request& r) {
   const int id = std::atoi(get(r, "id").c_str());
-  const auto it = std::find_if(entries_.begin(), entries_.end(), [&](const Entry& e) { return e.flight.id == id; });
-  if (it == entries_.end()) return failure(404, "That flight is no longer on the list.");
+  const auto it = std::find_if(state_.entries.begin(), state_.entries.end(), [&](const Entry& e) { return e.flight.id == id; });
+  if (it == state_.entries.end()) return failure(404, "That flight is no longer on the list.");
   if (isOn(get(r, "remove"))) {
     removed_ = {*it};
-    entries_.erase(it);
+    state_.entries.erase(it);
     return {};
   }
   if (const auto* v = find(r, "paused")) it->flight.paused = isOn(*v);
@@ -154,7 +157,8 @@ Response App::changeFlight(const Request& r) {
 Response App::undo() {
   for (const Entry& e : removed_) {
     if (const char* problem = problemWith(e.flight.person, e.flight.flightNo, e.date)) return failure(409, problem);
-    entries_.push_back(e);
+    const auto after = std::find_if(state_.entries.begin(), state_.entries.end(), [&](const Entry& x) { return x.flight.id > e.flight.id; });
+    state_.entries.insert(after, e)->slot = -1;
   }
   removed_.clear();
   return {};
@@ -162,7 +166,7 @@ Response App::undo() {
 
 // All of it or none of it, so nothing changes until everything has been checked.
 Response App::changeSettings(const Request& r) {
-  Settings next = in_.settings;
+  Settings next = state_.settings;
   for (const NumberSetting& n : kNumberSettings) readInt(r, n.name, n.low, n.high, next.*n.value);
   if (const auto* id = find(r, "screen")) {
     Screen screen;
@@ -177,8 +181,8 @@ Response App::changeSettings(const Request& r) {
   const auto* key = find(r, "key");
   if (key && !isKey(trimmed(*key))) return failure(400, "That doesn’t look like a FlightAware key. Copy it again from your FlightAware account.");
 
-  in_.settings = next;
-  if (key) key_ = trimmed(*key);
+  state_.settings = next;
+  if (key) state_.key = trimmed(*key);
   if (home.known()) {
     setHome(home);
     if (setup_ == Setup::Connected) setup_ = Setup::Done;
@@ -188,7 +192,7 @@ Response App::changeSettings(const Request& r) {
 
 Response App::joinWifi(const Request& r) {
   if (get(r, "ssid").empty()) return failure(400, "Choose a network.");
-  wifi_ = get(r, "ssid").substr(0, 32);
+  state_.wifi = get(r, "ssid").substr(0, 32);
   wifiPassword_ = get(r, "password");
   wifiFailed_ = false;
   setup_ = Setup::Connecting;
@@ -209,7 +213,7 @@ Response App::preview(const Request& r, Utc now) {
   const int id = std::atoi(get(r, "flight").c_str());
   const TrackedFlight* chosen = nullptr;
   for (const auto& f : in_.flights)
-    if (f.id == id || (!id && !chosen && isActive(f, now, in_.settings))) chosen = &f;
+    if (f.id == id || (!id && !chosen && isActive(f, now, state_.settings))) chosen = &f;
 
   static const auto demoMap = makeRouteMap("LAX", "JFK");
   TrackedFlight demo;
@@ -229,7 +233,7 @@ Response App::preview(const Request& r, Utc now) {
   if (!v.pickup) v.leaveInMin = v.minutesLeft - 45;
 
   std::vector<FlightView> people;
-  for (const auto& x : in_.flights) if (people.size() < 3 && isActive(x, now, in_.settings)) people.push_back(makeView(x, now));
+  for (const auto& x : in_.flights) if (people.size() < 3 && isActive(x, now, state_.settings)) people.push_back(makeView(x, now));
   if (people.size() < 2) {
     TrackedFlight other = demo;
     other.person = "ALEX", other.origin = "LHR", other.dest = "BOS";
@@ -241,27 +245,27 @@ Response App::preview(const Request& r, Utc now) {
   ScreenData d;
   d.flight = &v;
   d.people = people.data(), d.peopleCount = static_cast<int>(people.size());
-  d.planes = in_.overhead.empty() ? &sample : &in_.overhead, d.radiusMi = in_.settings.overheadRadiusMi;
+  d.planes = in_.overhead.empty() ? &sample : &in_.overhead, d.radiusMi = state_.settings.overheadRadiusMi;
   const auto c = std::make_unique<Canvas>();  // too big for the stack of a small computer's web server
   drawScreen(*c, screen, d, 1);
   return {200, "application/octet-stream", {reinterpret_cast<const char*>(c->data()), Canvas::kBytes}};
 }
 
-std::string App::state(Utc now) const {
+std::string App::stateJson(Utc now) const {
   static const char* const stages[] = {"wifi", "connecting", "connected", "done"};
   JsonWriter j;
   j.object().field("name", kProductName).field("address", kAddress).field("locateUrl", kLocateUrl).field("clock", now);
-  j.field("setup", stages[static_cast<int>(setup_)]).field("wifi", wifi_).field("wifiFailed", wifiFailed_);
-  j.field("hasKey", !key_.empty()).field("keyProblem", source_.keyProblem());
-  if (home_.known()) j.object("home").field("name", home_.name).end();
+  j.field("setup", stages[static_cast<int>(setup_)]).field("wifi", state_.wifi).field("wifiFailed", wifiFailed_);
+  j.field("hasKey", !state_.key.empty()).field("keyProblem", source_.keyProblem());
+  if (state_.home.known()) j.object("home").field("name", state_.home.name).end();
   else j.field("home", nullptr);
   j.array("people");
-  for (const auto& p : people_) j.item(p);
+  for (const auto& p : state_.people) j.item(p);
   j.end().array("flights");
-  for (const Entry& e : entries_) {
+  for (const Entry& e : state_.entries) {
     const TrackedFlight& f = e.flight;
     const FlightView v = makeView(f, now);
-    const bool active = isActive(f, now, in_.settings), alert = needsAlert(f), waiting = e.key.empty();
+    const bool active = isActive(f, now, state_.settings), alert = needsAlert(f), waiting = e.key.empty();
     const bool over = !waiting && !active && !alert && (v.landed() || f.cancelled);
     j.object().field("id", f.id).field("person", f.person).field("flight", f.flightNo).field("date", e.date);
     j.field("waiting", waiting).field("choose", e.choose).field("phase", waiting ? "WAITING" : over && !f.cancelled ? "DONE" : phaseName(v.phase));
@@ -278,10 +282,10 @@ std::string App::state(Utc now) const {
   for (int i = 0; i < kScreenCount; i++) {
     const Screen s = static_cast<Screen>(i);
     const ScreenInfo& info = infoFor(s);
-    if (info.optional) j.object().field("id", info.id).field("name", info.name).field("about", info.about).field("on", in_.settings.enabled(s)).end();
+    if (info.optional) j.object().field("id", info.id).field("name", info.name).field("about", info.about).field("on", state_.settings.enabled(s)).end();
   }
   j.end();
-  for (const NumberSetting& n : kNumberSettings) j.field(n.name, in_.settings.*n.value);
+  for (const NumberSetting& n : kNumberSettings) j.field(n.name, state_.settings.*n.value);
   j.object("drives");
   for (const auto& [code, minutes] : web_.routedDrives()) j.field(code, minutes);
   j.end().array("logos");
