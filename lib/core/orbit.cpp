@@ -117,6 +117,9 @@ void PassFinder::start(const Orbit& o, const HomeSpot& home, Utc now) {
   craft_ = Satellite(o);
   home_ = home;
   passes_.clear();
+  const double turns = std::max(o.turnsPerDay, 6.5);
+  perSecond_ = static_cast<float>((turns + 1) * 360 / 86400);  // and the earth turns under it
+  closeness_ = static_cast<float>(1 / std::pow(kXke / (turns * kTurn / 1440), 2 / 3.0));
   at_ = now - 600;  // it may be up there already
   until_ = now + kDays * 86400;
   done_ = !o.known() || !home.known;
@@ -125,6 +128,17 @@ void PassFinder::start(const Orbit& o, const HomeSpot& home, Utc now) {
 bool PassFinder::visible(Utc t, Look& look) const {
   look = craft_.lookFrom(home_, static_cast<double>(t));
   return look.up >= kLowest && craft_.sunlit(static_cast<double>(t)) && ::lookFrom(home_, sunAt(static_cast<double>(t)), static_cast<double>(t)).up < kDark;
+}
+
+// The least it takes, in seconds, from this far below kLowest until it is that high.
+// Seen from the middle of the earth, it goes around at a steady pace.
+int PassFinder::secondsAway(double up) const {
+  const auto apart = [this](double degrees) {  // between home and the spot below it
+    const float e = static_cast<float>(degrees * kRad);
+    return (std::acos(closeness_ * std::cos(e)) - e) / static_cast<float>(kRad);
+  };
+  constexpr float kToSpare = 2;
+  return static_cast<int>((apart(up) - apart(kLowest) - kToSpare) / perSecond_);
 }
 
 void PassFinder::work(int positions) {
@@ -141,7 +155,7 @@ void PassFinder::work(int positions) {
     }
     Look look;
     if (!visible(at_, look)) {
-      at_ += look.up < -25 ? 240 : 45;
+      at_ += look.up < kLowest ? std::max(20, secondsAway(look.up)) : 45;
       continue;
     }
     Pass p;

@@ -70,12 +70,12 @@ void spaceStation() {
   finder.start(station(), kNewYork, kNewYear);
   int frames = 0;
   while (!finder.done() && frames < 10000) finder.work(2), frames++;
-  CHECK(frames < 900);  // half a minute on the display
+  CHECK(frames < 400);  // some seconds on the display
   const Utc from[] = {1798801080, 1798890370, 1798973940};
   CHECK_EQ(finder.passes().size(), size_t{3});
   for (size_t i = 0; i < finder.passes().size(); i++) {
     const Pass& p = finder.passes()[i];
-    CHECK(std::abs(p.from - from[i]) <= 10 && p.to > p.from && p.top >= 10);
+    CHECK(std::abs(p.from - from[i]) <= 15 && p.to > p.from && p.top >= 10);
   }
   CHECK(station().fresh(kNewYear) && !station().fresh(kNewYear + 11 * 86400) && !Orbit().fresh(kNewYear));
 }

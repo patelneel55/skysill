@@ -50,8 +50,10 @@ class PassFinder {
 
  private:
   bool visible(Utc, Look&) const;
+  int secondsAway(double up) const;
   Satellite craft_{Orbit{}};
   HomeSpot home_;
+  float perSecond_ = 0, closeness_ = 0;  // degrees along its orbit, and the size of the earth against it
   Utc at_ = 0, until_ = 0;
   bool done_ = true;
   std::vector<Pass> passes_;

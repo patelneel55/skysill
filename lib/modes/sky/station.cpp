@@ -33,7 +33,7 @@ void StationMode::turn(int by, const ModeContext&) {
   playing_ = -1;
 }
 
-// A search takes the ESP32 half a minute, so the passes it knows stay up meanwhile.
+// A search takes some seconds, so the passes it knows stay up meanwhile.
 void StationMode::look(const ModeContext& in) {
   const bool moved = home_.lat != in.home.lat || home_.lon != in.home.lon;
   if (moved) passes_.clear(), found_ = false;
