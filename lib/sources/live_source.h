@@ -10,6 +10,7 @@
 #include "http.h"
 #include "route_maps.h"
 #include "source.h"
+#include "storage.h"
 
 struct Leg {
   Airport from, to;
@@ -26,7 +27,8 @@ bool fits(const Leg&, const Position&);
 
 class LiveSource : public FlightSource {
  public:
-  explicit LiveSource(HttpClient& http) : http_(http) {}
+  // With storage, a restart does not start the count of paid lookups again.
+  explicit LiveSource(HttpClient&, Storage* = nullptr);
   LiveSource(const LiveSource&) = delete;  // web answers point back here
 
   LookupResult lookup(const std::string& flightNo, const std::string& date, Utc now, bool eager) override;
@@ -38,6 +40,7 @@ class LiveSource : public FlightSource {
 
   static constexpr int kMonthlyCap = 900;  // of FlightAware's paid lookups
   int lookupsThisMonth() const { return paid_; }
+  size_t remembered() const { return tracks_.size() + sightings_.size() + searches_.size() + routes_.size(); }
 
  private:
   struct Routes {  // what the free lists say about one callsign
@@ -60,12 +63,12 @@ class LiveSource : public FlightSource {
     Utc asked = 0, answered = 0;
   };
   struct Track {  // one departure being followed
-    TrackedFlight known;
+    FlightStatus known;
     Leg leg;
     bool paid = false;    // times come from FlightAware
     bool placed = false;  // seen in the air, on this route
     std::string date;     // the day it leaves, at the origin
-    Utc nextAsk = 0, usedSighting = 0, lastSeen = 0;
+    Utc nextAsk = 0, usedSighting = 0, lastSeen = 0, used = 0;
     double milesLeft = 0, lastAltFt = 0;
   };
 
@@ -79,13 +82,19 @@ class LiveSource : public FlightSource {
   LookupResult freeLookup(const std::string& flightNo, const std::string& callsign, const std::string& date);
   LookupResult paidLookup(const std::string& flightNo, const std::string& ident, const std::string& date, bool eager);
   void follow(Track&);
+  void tick(Utc now);  // every call starts with this
+  void forgetOld();
   bool pay();  // counts one FlightAware lookup, or refuses
+  void paidAnswer(int status, int keyVersion);  // gives it back if they did not do the work
+  void keepCount();
   void askSchedule(const std::string& key, Track&);
 
   HttpClient& http_;
+  Storage* storage_;
   Utc clock_ = 0;  // the latest `now`, for answers that arrive between calls
   std::string key_, keyProblem_;
   int keyVersion_ = 0, paid_ = 0, paidMonth_ = 0;
+  Utc refusedUntil_ = 0;  // the key does not work, so leave it a while
   std::map<std::string, Routes> routes_;
   std::map<std::string, Sighting> sightings_;
   std::map<std::string, Search> searches_;
@@ -93,7 +102,7 @@ class LiveSource : public FlightSource {
   std::vector<Plane> planes_;
   double lat_ = 0, lon_ = 0, miles_ = 0;
   int areaVersion_ = 0;
-  Utc areaAsked_ = 0, areaAnswered_ = 0, pauseUntil_ = 0;
+  Utc areaAsked_ = 0, areaAnswered_ = 0, pauseUntil_ = 0, tidied_ = 0;
   int pauseSec_ = 0;
   bool areaWaiting_ = false;
 };

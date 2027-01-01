@@ -1,10 +1,11 @@
 // Turn through the planes on the radar, and hold the knob to follow one.
 #pragma once
 #include "mode.h"
+#include "plane_picker.h"
 
 class FollowMode : public Mode {
  public:
-  void choose(const std::string& plane) { plane_ = plane; }
+  void choose(const std::string& plane) { picker_.choose(plane); }
   const OverheadPlane* chosen(const std::vector<OverheadPlane>&) const;  // null when there are none
 
   void open(int, const ModeContext&) override;
@@ -17,8 +18,7 @@ class FollowMode : public Mode {
  private:
   void say(const std::string& above, const std::string& main, bool good);  // for a moment
 
-  std::string plane_;
-  size_t index_ = 0;  // where it was in the list, for when it leaves
+  PlanePicker picker_;
   size_t fact_ = 0;
   Ticker t_;
   double saying_ = 0;

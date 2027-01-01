@@ -14,19 +14,12 @@ void Display::update(const DisplayInput& in, Utc now) {
   }
 }
 
-// Planes come and go all the time, so this follows the plane, not its place in
-// the list. When it leaves, the next one takes over.
+// Each plane overhead gets its time, one after another.
 size_t Display::planeShown(const std::vector<OverheadPlane>& planes, double seconds, double dt) {
   if (planes.empty()) return 0;
-  planeTime_ += dt;
-  if (planeIndex_ >= planes.size() || planes[planeIndex_].name != plane_) {
-    const auto it = std::find_if(planes.begin(), planes.end(), [&](const OverheadPlane& p) { return p.name == plane_; });
-    if (it == planes.end()) planeIndex_ %= planes.size(), planeTime_ = 0;
-    else planeIndex_ = it - planes.begin();
-  }
-  if (planeTime_ >= seconds) planeIndex_ = (planeIndex_ + 1) % planes.size(), planeTime_ = 0;
-  plane_ = planes[planeIndex_].name;
-  return planeIndex_;
+  planeTime_ = picker_.settle(planes) ? planeTime_ + dt : 0;
+  if (planeTime_ >= seconds) picker_.turn(1, planes), planeTime_ = 0;
+  return picker_.find(planes);
 }
 
 namespace {

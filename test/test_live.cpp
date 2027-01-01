@@ -7,6 +7,7 @@
 #include "codes.h"
 #include "dates.h"
 #include "live_source.h"
+#include "storage.h"
 
 namespace {
 std::string file(const std::string& name) {
@@ -56,7 +57,8 @@ std::string route(const char* from, const char* to) { return std::string(R"({"_a
 
 struct Bench {
   FakeWeb web;
-  LiveSource source{web};
+  MemoryStorage kept;
+  LiveSource source{web, &kept};
   Utc now = kNow;
   LookupResult lookup(const std::string& number, const std::string& date) {
     for (int i = 0; i < 10; i++) {
@@ -385,6 +387,110 @@ void staysWithinBudget() {
   CHECK(b.source.lookupsThisMonth() <= 60);
   std::cout << "live: one trip took " << b.source.lookupsThisMonth() << " FlightAware lookups\n";
 }
+
+// Just after midnight on a clock that is hours away from what the longitude says.
+void nearMidnight() {
+  const auto flight = [](const char* id, const char* out) {
+    return std::string(R"({"fa_flight_id":")") + id + R"(","ident_icao":"IBE6251","origin":{"code_iata":"MAD","timezone":"Europe/Madrid"},"destination":{"code_iata":"JFK","timezone":"America/New_York"},"scheduled_out":")" + out + "\"}";
+  };
+  Bench b;
+  b.now = readTime("2026-07-09T12:00:00Z");
+  b.source.setKey("abc123");
+  b.web.answers["aeroapi"] = {200, "{\"flights\":[" + flight("eleventh", "2026-07-10T22:30:00Z") + "," + flight("tenth", "2026-07-09T22:30:00Z") + "]}"};
+  const auto r = b.lookup("IB6251", "2026-07-10");  // 12:30 am in Madrid
+  CHECK_EQ(r.matches.size(), size_t{1});
+  CHECK_EQ(r.matches.at(0).key, "tenth");
+}
+
+// Only lookups that FlightAware answered count, and the count outlasts a restart.
+void countsFairly() {
+  Bench b;
+  b.source.setKey("abc123");
+  b.web.answers["aeroapi"] = {200, "{\"flights\":[" + schedule("") + "]}"};
+  const auto r = b.lookup("UA2834", "2026-12-31");
+  TrackedFlight f = b.start(r);
+  b.run(r.matches.at(0).key, f, 60);
+  const int paid = b.source.lookupsThisMonth();
+  b.web.answers["aeroapi"] = {0, ""};  // the internet is down
+  b.now = readTime("2026-12-31T16:30:00Z");
+  b.run(r.matches[0].key, f, 3 * 3600);
+  b.web.deliver();
+  CHECK_EQ(b.source.lookupsThisMonth(), paid);
+
+  b.web.answers["aeroapi"] = {401, ""};  // a key that does not work is not tried all day
+  const int asked = b.web.count("aeroapi");
+  b.source.setKey("typo");
+  b.run(r.matches[0].key, f, 3 * 3600);
+  b.web.deliver();
+  CHECK(b.web.count("aeroapi") - asked <= 4);
+  CHECK_EQ(b.source.lookupsThisMonth(), paid);
+  CHECK(has(b.source.keyProblem(), "accept this key"));
+  b.web.answers["aeroapi"] = {200, "{\"flights\":[" + schedule("") + "]}"};
+  b.source.setKey("abc123");  // the right one works at once
+  CHECK(b.source.keyProblem().empty());
+  b.run(r.matches[0].key, f, 10);
+  CHECK_EQ(b.source.lookupsThisMonth(), paid + 1);
+
+  LiveSource restarted(b.web, &b.kept);
+  CHECK_EQ(restarted.lookupsThisMonth(), paid + 1);
+}
+
+// Nobody saw it land. It must not be asked about for ever, or turn into the next
+// day's flight with the same number.
+void landingMissed() {
+  Bench b;
+  b.web.answers["vrs-standing-data"] = {200, route("SFO", "EWR")};
+  b.web.answers["v2/callsign/UAL1149"] = {200, plane("UAL1149", 41.83, -88.34, 37000, 470, 86, 0)};
+  const auto r = b.lookup("UA1149", "2026-12-30");
+  TrackedFlight f = b.start(r);
+  b.run(r.matches.at(0).key, f, 60);
+  const Utc arrival = f.estArr;
+  CHECK(f.actDep && !f.actArr);
+  b.web.answers["v2/callsign/UAL1149"] = {200, R"({"ac":[]})"};
+  b.run(r.matches[0].key, f, 6 * 3600);
+  CHECK_EQ(f.actArr, arrival);  // as good a guess as any
+  const int asked = b.web.count("callsign/UAL1149");
+  b.now += 14 * 3600;
+  b.web.answers["v2/callsign/UAL1149"] = {200, plane("UAL1149", 41.83, -88.34, 37000, 470, 86, 0)};
+  b.run(r.matches[0].key, f, 3600);
+  CHECK_EQ(f.actArr, arrival);
+  CHECK_EQ(b.web.count("callsign/UAL1149"), asked);
+
+  Bench c;  // the same with a schedule, where each question costs money
+  c.source.setKey("abc123");
+  c.web.answers["aeroapi"] = {200, "{\"flights\":[" + schedule(R"(,"actual_off":"2026-12-31T17:58:00Z")") + "]}"};
+  c.now = readTime("2026-12-31T18:00:00Z");
+  const auto q = c.lookup("UA2834", "2026-12-31");
+  TrackedFlight g = c.start(q);
+  c.run(q.matches.at(0).key, g, 7 * 3600);
+  const int paid = c.source.lookupsThisMonth();
+  for (int hour = 0; hour < 72; hour++) c.run(q.matches[0].key, g, 60), c.now += 3540;
+  CHECK(c.source.lookupsThisMonth() - paid <= 8);
+}
+
+// One bad moment, with several questions already on their way.
+void oneBlip() {
+  Bench b;
+  for (int i = 0; i < 5; i++) b.source.sight("UAL" + std::to_string(i), b.now);
+  for (auto& a : b.web.open) a.done(503, "");
+  b.web.open.clear();
+  b.now += 20;
+  b.source.sight("UAL9", b.now);
+  CHECK_EQ(b.web.count("callsign/UAL9"), 1);  // asking again after 15 seconds, not after minutes
+}
+
+// Months of flights leave nothing behind.
+void forgets() {
+  Bench b;
+  b.web.answers["vrs-standing-data"] = {200, route("SFO", "EWR")};
+  for (int i = 0; i < 300; i++) {
+    TrackedFlight f;
+    f.callsign = "UAL" + std::to_string(i), f.origin = "SFO", f.dest = "EWR";
+    b.run(f.callsign + "|2026-12-31|SFO-EWR", f, 10);
+    b.now += 3600;
+  }
+  CHECK(b.source.remembered() < 120);
+}
 }  // namespace
 
 int main() {
@@ -397,6 +503,11 @@ int main() {
   routeCorrectedInTheAir();
   withFlightAware();
   staysWithinBudget();
+  nearMidnight();
+  countsFairly();
+  landingMissed();
+  oneBlip();
+  forgets();
   std::cout << "live: " << (failures ? "FAILED" : "all passed") << "\n";
   return failures != 0;
 }

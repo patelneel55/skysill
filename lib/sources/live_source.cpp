@@ -9,10 +9,12 @@
 #include "codes.h"
 #include "dates.h"
 #include "geo.h"
+#include "timezone.h"
 
 namespace {
 constexpr int kPatience = 60;  // seconds until an unanswered request counts as lost
 constexpr int kMinute = 60, kHour = 3600, kDay = 86400;
+constexpr int kGiveUp = 3 * kHour;  // after the expected landing, like isActive()
 constexpr size_t kMostPlanes = 100;  // only to bound memory
 const char* const kAdsb = "https://opendata.adsb.fi/api/";
 const char* const kAeroApi = "https://aeroapi.flightaware.com/aeroapi/flights/";
@@ -30,9 +32,16 @@ std::string plain(const std::string& s) {
 
 double milesTo(const Airport& a, const Position& p) { return milesBetween(p.lat, p.lon, a.lat, a.lon); }
 
-// Midnight at the airport, from its longitude. Clocks there may differ by an
-// hour or two, so callers leave some room.
-Utc midnightAt(const std::string& date, const Airport& a) { return readTime(date) - static_cast<Utc>(a.lon / 15 * kHour); }
+// Seconds from UTC to the clock at the airport. Every airport has a time zone,
+// but should one be missing its rule, its longitude gets within an hour or two.
+int offsetAt(const Airport& a, Utc t) {
+  const char* rule = zoneRule(a.zone);
+  return rule ? utcOffset(rule, t) : static_cast<int>(a.lon / 15 * kHour);
+}
+Utc midnightAt(const std::string& date, const Airport& a) {
+  const Utc day = readTime(date);
+  return day - offsetAt(a, day - offsetAt(a, day));
+}
 
 int minutesSinceTakeoff(double miles) { return static_cast<int>(miles < 50 ? 1 + miles / 230 * 60 : 8 + miles * 1.04 / 460 * 60); }
 int minutesToLanding(double miles, double mph) {
@@ -111,7 +120,7 @@ std::string callsignIn(JsonVariantConst f) {
 
 // People meet planes when they land, but tickets show the time at the gate. So
 // arrivals are landings, and "late" compares gate times.
-void readTimes(JsonVariantConst f, TrackedFlight& t) {
+void readTimes(JsonVariantConst f, FlightStatus& t) {
   t.schedDep = either(timeOf(f["scheduled_out"]), timeOf(f["scheduled_off"]));
   t.estDep = either(timeOf(f["actual_out"]), either(either(timeOf(f["estimated_out"]), timeOf(f["estimated_off"])), t.schedDep));
   t.actDep = timeOf(f["actual_off"]);
@@ -134,13 +143,35 @@ bool fits(const Leg& l, const Position& p) {
   return off < 75;
 }
 
+LiveSource::LiveSource(HttpClient& http, Storage* storage) : http_(http), storage_(storage) {
+  if (storage_) std::sscanf(storage_->read("lookups").c_str(), "%d %d", &paidMonth_, &paid_);
+}
+
+void LiveSource::tick(Utc now) {
+  clock_ = now;
+  if (now < tidied_ || now - tidied_ >= kHour || routes_.size() > 3 * kMostPlanes) forgetOld();
+}
+
+// Flights that were removed, and planes that passed by long ago.
+void LiveSource::forgetOld() {
+  tidied_ = clock_;
+  const auto drop = [](auto& all, const auto& isOld) {
+    for (auto it = all.begin(); it != all.end();) it = isOld(it->second) ? all.erase(it) : std::next(it);
+  };
+  const int routesFor = routes_.size() > 3 * kMostPlanes ? kHour : 12 * kHour;
+  drop(routes_, [&](const Routes& r) { return clock_ - r.at > routesFor; });
+  drop(sightings_, [&](const Sighting& s) { return clock_ - s.asked > kHour; });
+  drop(searches_, [&](const Search& s) { return clock_ - std::max(s.asked, s.answered) > kDay; });
+  drop(tracks_, [&](const Track& t) { return clock_ - t.used > kDay; });
+}
+
 /* ---- free services ---- */
 
 bool LiveSource::ask(const std::string& url, HttpClient::Done done) {
   if (clock_ < pauseUntil_) return false;
   http_.get(url, [this, done = std::move(done)](int status, const std::string& body) {
     if (status == 200 || status == 404) pauseSec_ = 0;
-    else {
+    else if (clock_ >= pauseUntil_) {  // not for the others that were sent with the first
       pauseSec_ = std::clamp(pauseSec_ * 2, 15, 300);
       pauseUntil_ = clock_ + pauseSec_;
     }
@@ -226,7 +257,7 @@ LiveSource::Sighting& LiveSource::look(const std::string& callsign, int everySec
 }
 
 Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted, Utc now) {
-  clock_ = now;
+  tick(now);
   if (!wanted) return {};
   if (lat != lat_ || lon != lon_) {
     planes_.clear();
@@ -274,9 +305,6 @@ Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted,
     if (sent) areaWaiting_ = true, areaAsked_ = now;
   }
 
-  if (routes_.size() > 3 * kMostPlanes)  // planes that passed by long ago
-    for (auto it = routes_.begin(); it != routes_.end();) it = now - it->second.at > kHour ? routes_.erase(it) : std::next(it);
-
   Overhead out;
   out.known = areaAnswered_ && now - areaAnswered_ < kPatience;
   if (!out.known) return out;
@@ -303,7 +331,7 @@ Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted,
 }
 
 PlaneSighting LiveSource::sight(const std::string& callsign, Utc now) {
-  clock_ = now;
+  tick(now);
   const Sighting& s = look(callsign, 30);
   PlaneSighting out;
   out.at = s.seen;
@@ -317,7 +345,7 @@ PlaneSighting LiveSource::sight(const std::string& callsign, Utc now) {
   out.tookOff = s.answered - minutesSinceTakeoff(milesTo(l->from, p)) * kMinute;
   out.lands = s.answered + minutesToLanding(milesTo(l->to, p), p.speedMph) * kMinute;
   // The day it left, on the clock at the origin.
-  const std::string date = writeTime(out.tookOff + static_cast<Utc>(l->from.lon / 15 * kHour)).substr(0, 10);
+  const std::string date = writeTime(out.tookOff + offsetAt(l->from, out.tookOff)).substr(0, 10);
   out.match = matchFor(flightNumberOf(callsign), callsign, date, *l);
   out.match.type = aircraftName(p.type), out.match.shape = aircraftShape(p.type), out.match.registration = p.registration;
   return out;
@@ -377,11 +405,17 @@ void LiveSource::setKey(const std::string& key) {
   key_ = key;
   keyVersion_++;
   keyProblem_.clear();
+  refusedUntil_ = 0;
   searches_.clear();
   for (auto& t : tracks_) t.second.nextAsk = 0;
 }
 
+void LiveSource::keepCount() {
+  if (storage_) storage_->write("lookups", std::to_string(paidMonth_) + " " + std::to_string(paid_));
+}
+
 bool LiveSource::pay() {
+  if (clock_ < refusedUntil_) return false;
   const int month = std::atoi(writeTime(clock_).substr(0, 4).c_str()) * 12 + std::atoi(writeTime(clock_).substr(5, 2).c_str());
   if (month != paidMonth_) paidMonth_ = month, paid_ = 0;
   if (paid_ >= kMonthlyCap) {
@@ -389,7 +423,17 @@ bool LiveSource::pay() {
     return false;
   }
   paid_++;
+  keepCount();
   return true;
+}
+
+void LiveSource::paidAnswer(int status, int version) {
+  const bool refused = status == 401 || status == 403;
+  if (refused && version == keyVersion_) {
+    keyProblem_ = "FlightAware didn’t accept this key. Check it and paste it again.";
+    refusedUntil_ = clock_ + kHour;
+  }
+  if ((refused || !status) && paid_ > 0) paid_--, keepCount();
 }
 
 LookupResult LiveSource::paidLookup(const std::string& flightNo, const std::string& ident, const std::string& date, bool eager) {
@@ -414,20 +458,19 @@ LookupResult LiveSource::paidLookup(const std::string& flightNo, const std::stri
   s.asked = clock_;
   s.answered = 0;
   const std::string url = kAeroApi + ident + "?ident_type=designator&start=" + writeTime(from) + "&end=" + writeTime(std::min(to, limit)) + "&max_pages=1";
-  http_.get(url, [this, flightNo, date, day, version = keyVersion_, cut = to > limit](int status, const std::string& body) {
+  http_.get(url, [this, flightNo, date, version = keyVersion_, cut = to > limit](int status, const std::string& body) {
+    paidAnswer(status, version);
     if (version != keyVersion_) return;
     Search& to = searches_[flightNo + "|" + date];
     to.answered = std::max(clock_, to.asked);
     to.result = {};
     JsonDocument filter, doc;
     scheduleFields(filter["flights"][0].to<JsonObject>());
-    if (status == 401 || status == 403) keyProblem_ = "FlightAware didn’t accept this key. Check it and paste it again.";
     if (status != 200 || deserializeJson(doc, body, DeserializationOption::Filter(filter))) {
       to.result = {status == 404 || status == 400 ? LookupStatus::NotFound : LookupStatus::Failed, {}, keyProblem_};
       return;
     }
     keyProblem_.clear();
-    std::vector<FlightMatch> near;
     std::string last;
     for (JsonVariantConst f : doc["flights"].as<JsonArrayConst>()) {
       Airport a, b;
@@ -441,13 +484,9 @@ LookupResult LiveSource::paidLookup(const std::string& flightNo, const std::stri
       m.originZone = text(f["origin"]["timezone"]), m.destZone = text(f["destination"]["timezone"]);
       m.dep = either(timeOf(f["scheduled_out"]), timeOf(f["scheduled_off"]));
       m.arr = either(timeOf(f["scheduled_in"]), timeOf(f["scheduled_on"]));
-      // Local midnight is only known to within a few hours, so departures close
-      // to it count when nothing else does.
-      const Utc into = m.dep - (day - static_cast<Utc>(a.lon / 15 * kHour));
-      if (into >= 0 && into < kDay) to.result.matches.push_back(m);
-      else if (into > -3 * kHour && into < kDay + 3 * kHour) near.push_back(m);
+      const Utc start = midnightAt(date, a);
+      if (m.dep >= start && m.dep < start + kDay) to.result.matches.push_back(m);
     }
-    if (to.result.matches.empty()) to.result.matches = near;
     std::reverse(to.result.matches.begin(), to.result.matches.end());  // they come latest first
     to.result.status = !to.result.matches.empty() ? LookupStatus::Found : cut ? LookupStatus::TooEarly : LookupStatus::NotFound;
   }, key_);
@@ -455,17 +494,20 @@ LookupResult LiveSource::paidLookup(const std::string& flightNo, const std::stri
 }
 
 LookupResult LiveSource::lookup(const std::string& flightNo, const std::string& date, Utc now, bool eager) {
-  clock_ = now;
+  tick(now);
   const std::string callsign = callsignOf(flightNo);
   return key_.empty() ? freeLookup(flightNo, callsign, date) : paidLookup(flightNo, callsign.empty() ? flightNo : callsign, date, eager);
 }
 
 void LiveSource::askSchedule(const std::string& key, Track& t) {
   if (key_.empty() || clock_ < t.nextAsk) return;
-  const TrackedFlight& k = t.known;
+  const FlightStatus& k = t.known;
   const Utc toDeparture = either(k.estDep, k.schedDep) - clock_;
+  const Utc overdue = k.actDep && !k.actArr ? clock_ - either(k.estArr, k.actDep + kDay) : 0;
+  if (overdue > kDay) return;  // nobody will say when it landed
   int every;
-  if (k.actArr) every = 10 * kMinute;  // gate and bags often come after landing
+  if (overdue > kGiveUp) every = 4 * kHour;
+  else if (k.actArr) every = 10 * kMinute;  // gate and bags often come after landing
   else if (k.cancelled) every = 4 * kHour;
   else if (k.actDep || t.placed) every = k.estArr - clock_ < 45 * kMinute || !k.actDep ? 5 * kMinute : 10 * kMinute;
   else every = toDeparture < 3 * kHour ? 20 * kMinute : toDeparture < kDay ? 4 * kHour : 12 * kHour;
@@ -474,12 +516,13 @@ void LiveSource::askSchedule(const std::string& key, Track& t) {
   t.nextAsk = clock_ + every;
   if (!pay()) return;
   http_.get(kAeroApi + key + "?ident_type=fa_flight_id", [this, key, version = keyVersion_](int status, const std::string& body) {
+    paidAnswer(status, version);
+    if (version != keyVersion_) return;
     const auto it = tracks_.find(key);
-    if (it == tracks_.end() || version != keyVersion_) return;
+    if (it == tracks_.end()) return;
     Track& to = it->second;
     JsonDocument filter, doc;
     scheduleFields(filter["flights"][0].to<JsonObject>());
-    if (status == 401 || status == 403) keyProblem_ = "FlightAware didn’t accept this key. Check it and paste it again.";
     if (status != 200 || deserializeJson(doc, body, DeserializationOption::Filter(filter))) {
       to.nextAsk = clock_ + 5 * kMinute;
       return;
@@ -496,7 +539,7 @@ void LiveSource::askSchedule(const std::string& key, Track& t) {
     }
     const JsonVariantConst f = plan.isNull() ? detour : plan;
     if (f.isNull()) return;
-    TrackedFlight& k = to.known;
+    FlightStatus& k = to.known;
     readTimes(f, k);
     k.cancelled = (f["cancelled"] | false) && !k.actDep;
     k.diverted = (f["diverted"] | false) || (!plan.isNull() && !detour.isNull());
@@ -504,7 +547,7 @@ void LiveSource::askSchedule(const std::string& key, Track& t) {
       k.cancelled = false;
       k.divertedTo = detour.isNull() ? "" : text(detour["destination"]["code_iata"]);
       if (!detour.isNull()) {
-        TrackedFlight real;
+        FlightStatus real;
         readTimes(detour, real);
         k.estArr = either(real.estArr, k.estArr), k.actArr = real.actArr;
       }
@@ -522,8 +565,13 @@ void LiveSource::askSchedule(const std::string& key, Track& t) {
 /* ---- following one flight ---- */
 
 void LiveSource::follow(Track& t) {
-  TrackedFlight& k = t.known;
+  FlightStatus& k = t.known;
   if (k.actArr || k.cancelled || k.callsign.empty()) return;
+  if (k.actDep && k.estArr && clock_ > k.estArr + kGiveUp) {
+    // Without a schedule nobody else will say, so it landed when it should have.
+    if (!t.paid) k.actArr = k.estArr;
+    return;
+  }
   const Utc dep = either(k.actDep, either(k.estDep, k.schedDep)), day = readTime(t.date);
   if (t.paid ? !dep || clock_ < dep - 10 * kMinute || clock_ > dep + kDay : !k.actDep && (clock_ < day - 14 * kHour || clock_ > day + 56 * kHour)) return;
   const Sighting& s = look(k.callsign, !t.placed ? kMinute : k.estArr - clock_ < 45 * kMinute ? 15 : 30);
@@ -574,9 +622,10 @@ void LiveSource::follow(Track& t) {
 }
 
 void LiveSource::refresh(const std::string& key, TrackedFlight& f, Utc now) {
-  clock_ = now;
+  tick(now);
   const auto [it, isNew] = tracks_.try_emplace(key);
   Track& t = it->second;
+  t.used = now;
   if (isNew) {
     t.known = f;
     t.paid = !isFreeKey(key);
@@ -587,12 +636,5 @@ void LiveSource::refresh(const std::string& key, TrackedFlight& f, Utc now) {
   if (t.paid) askSchedule(key, t);
   follow(t);
 
-  const TrackedFlight& k = t.known;
-  f.callsign = k.callsign, f.registration = k.registration, f.type = k.type, f.shape = k.shape, f.origin = k.origin, f.dest = k.dest;
-  f.schedDep = k.schedDep, f.estDep = k.estDep, f.actDep = k.actDep;
-  f.schedArr = k.schedArr, f.estArr = k.estArr, f.actArr = k.actArr;
-  f.gate = k.gate, f.bags = k.bags;
-  f.cancelled = k.cancelled, f.diverted = k.diverted, f.divertedTo = k.divertedTo;
-  f.updatedAt = k.updatedAt, f.offRoute = k.offRoute;
-  f.hasLive = k.hasLive, f.liveAltFt = k.liveAltFt, f.liveSpeedMph = k.liveSpeedMph;
+  static_cast<FlightStatus&>(f) = t.known;
 }

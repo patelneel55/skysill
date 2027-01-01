@@ -33,20 +33,13 @@ void FollowMode::open(int, const ModeContext&) {
   fact_ = 0;
 }
 
-// Follows the plane, not its place in the list. When it leaves, the next takes over.
 const OverheadPlane* FollowMode::chosen(const std::vector<OverheadPlane>& planes) const {
-  if (planes.empty()) return nullptr;
-  for (const auto& p : planes) if (p.name == plane_) return &p;
-  return &planes[index_ % planes.size()];
+  return planes.empty() ? nullptr : &planes[picker_.find(planes)];
 }
 
 void FollowMode::turn(int by, const ModeContext& in) {
-  if (in.followed) {
-    fact_ = wrapInt(static_cast<int>(fact_) + by, static_cast<int>(in.followed->facts().size()));
-  } else if (const OverheadPlane* p = chosen(in.planes)) {
-    index_ = wrapInt(static_cast<int>(p - in.planes.data()) + by, static_cast<int>(in.planes.size()));
-    plane_ = in.planes[index_].name;
-  }
+  if (in.followed) fact_ = wrapInt(static_cast<int>(fact_) + by, static_cast<int>(in.followed->facts().size()));
+  else picker_.turn(by, in.planes);
 }
 
 void FollowMode::hold(const ModeContext& in) {
@@ -70,7 +63,7 @@ void FollowMode::say(const std::string& above, const std::string& main, bool goo
 void FollowMode::step(double dt, const ModeContext& in) {
   t_.step(dt);
   saying_ -= dt;
-  if (const OverheadPlane* p = chosen(in.planes)) index_ = p - in.planes.data();
+  picker_.settle(in.planes);
 }
 
 void FollowMode::draw(Canvas& c, const ModeContext& in) const {

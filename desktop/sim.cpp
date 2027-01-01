@@ -142,8 +142,8 @@ class World {
   const bool live_;
   SampleSource source_;
   CurlClient web_;
-  LiveSource real_{web_};
   FileStorage files_;
+  LiveSource real_{web_, &files_};
   MemoryStorage memory_;
   std::chrono::steady_clock::time_point frameAt_ = std::chrono::steady_clock::now();
   App app_;

@@ -648,6 +648,28 @@ void alerts() {
   CHECK(d.screen() != Screen::Alert);
 }
 
+// Whatever comes and goes, the plane on screen stays the one on screen.
+void picking() {
+  const auto sky = [](const char* names) {
+    std::vector<OverheadPlane> all;
+    for (const char* n = names; *n; n++) all.push_back({std::string(1, *n), "", "", "", 0, 0, 0});
+    return all;
+  };
+  PlanePicker p;
+  const auto at = [&](const char* names) { p.settle(sky(names)); return p.name(); };
+  CHECK_EQ(at("ABC"), "A");
+  p.turn(1, sky("ABC"));
+  CHECK_EQ(at("ABC"), "B");
+  CHECK_EQ(at("BC"), "B");
+  CHECK_EQ(at("ACD"), "A");  // B has left, and the one in its place takes over
+  CHECK_EQ(at("CDA"), "A");  // which is then the one to follow
+  p.turn(-1, sky("CDA"));
+  CHECK_EQ(at("CDA"), "D");
+  p.turn(-2, sky("CDA"));
+  CHECK_EQ(at("CDA"), "A");
+  CHECK(!p.settle({}));
+}
+
 void following() {
   Device d;
   CHECK(d.screen() == Screen::Overhead);
@@ -895,6 +917,7 @@ int main(int argc, char** argv) {
   browsing();
   brightness();
   alerts();
+  picking();
   following();
   clocks();
   stillSmooth();

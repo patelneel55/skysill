@@ -5,6 +5,7 @@
 
 #include "canvas.h"
 #include "flight.h"
+#include "plane_picker.h"
 #include "playlist.h"
 
 struct DisplayInput {
@@ -24,7 +25,7 @@ class Display {
   void next() { rotator_.next(); }
   void turn(int by);  // choose a screen and stay on it
   void resume();      // go back to changing by itself
-  const std::string& planeShown() const { return plane_; }  // name of the one on Overhead
+  const std::string& planeShown() const { return picker_.name(); }  // name of the one on Overhead
   const Rotator& rotator() const { return rotator_; }
 
  private:
@@ -32,8 +33,7 @@ class Display {
 
   Rotator rotator_;
   std::vector<FlightView> active_, alerts_;
-  std::string plane_;  // the one overhead being described
-  size_t planeIndex_ = 0;
+  PlanePicker picker_;  // the one overhead being described
   double label_ = 0;  // seconds left to show which screen this is
   double planeTime_ = 0;
 };

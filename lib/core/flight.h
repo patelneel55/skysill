@@ -19,23 +19,28 @@ const char* phaseName(Phase);
 // The drawings on the Aircraft screen. Narrow is also for types we do not know.
 enum class AircraftShape { Narrow, NarrowLong, NarrowShort, Wide, Turboprop, RearJet, Jumbo747, A380 };
 
-// Filled in from the user's entry and the data sources.
-struct TrackedFlight {
-  int id = 0;
-  std::string person, flightNo, callsign, registration, type, origin, dest;
+// What a source of flight data says about one flight.
+struct FlightStatus {
+  std::string callsign, registration, type, origin, dest;
   AircraftShape shape = AircraftShape::Narrow;
   Utc schedDep = 0, estDep = 0, actDep = 0;
   Utc schedArr = 0, estArr = 0, actArr = 0;
   std::string gate, bags, arrivalTemp;
   std::string meetNote;       // shown on Pickup after landing
-  int driveMin = -1;          // drive to the arrival airport, -1 = nobody is picking them up
-  bool paused = false;
-  bool cancelled = false, diverted = false, dismissed = false;
+  bool cancelled = false, diverted = false;
   std::string divertedTo;
   bool offRoute = false;      // the plane with this flight number is somewhere else entirely
   Utc updatedAt = 0;          // last successful update, 0 = never
   bool hasLive = false;       // altitude and speed below come from ADS-B
   double liveAltFt = 0, liveSpeedMph = 0;
+};
+
+// The same, and what the user and the app add to it.
+struct TrackedFlight : FlightStatus {
+  int id = 0;
+  std::string person, flightNo;
+  int driveMin = -1;          // drive to the arrival airport, -1 = nobody is picking them up
+  bool paused = false, dismissed = false;
   uint32_t tailColor = 0xff5a4d;
   std::shared_ptr<const Logo> logo;  // null = a plain tail in tailColor
   std::shared_ptr<const RouteMap> map;  // null when the route is unknown
