@@ -10,7 +10,7 @@ void WorldClockMode::turn(int by, const ModeContext& in) {
 }
 
 void WorldClockMode::draw(Canvas& c, const ModeContext& in) const {
-  if (!in.cities.empty()) drawWorldClock(c, s_, in.cities[s_.city % in.cities.size()], static_cast<float>(t_));
+  if (!in.cities.empty()) drawWorldClock(c, s_, in.cities[s_.city % in.cities.size()], t_);
 }
 
 void drawWorldClock(Canvas& c, const WorldClockState& s, const ClockCity& city, float t) {

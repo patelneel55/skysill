@@ -5,7 +5,7 @@
 #include "screens.h"
 #include "text.h"
 
-void Display::refresh(const DisplayInput& in, Utc now) {
+void Display::update(const DisplayInput& in, Utc now) {
   active_.clear();
   alerts_.clear();
   for (const auto& f : in.flights) {
@@ -43,8 +43,7 @@ void Display::resume() {
   rotator_.release();
 }
 
-void Display::frame(const DisplayInput& in, Utc now, double dt, Canvas& c) {
-  refresh(in, now);
+void Display::frame(const DisplayInput& in, double dt, Canvas& c) {
   rotator_.update(buildPlaylist(active_, alerts_, in.settings, rotator_.cycle(), rotator_.held(), in.following), dt);
 
   c.clear();

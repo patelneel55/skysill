@@ -177,7 +177,7 @@ void planesTakeTurns() {
   // The screen has no name to ask for, so compare with each plane drawn alone.
   const auto shown = [&](double seconds) {
     Canvas c;
-    for (double t = 0; t < seconds - .05; t += .1) c.clear(), d.frame(in, 0, .1, c);
+    for (double t = 0; t < seconds - .05; t += .1) c.clear(), d.update(in, 0), d.frame(in, .1, c);
     std::string found = "?";
     for (size_t i = 0; i < in.overhead.size(); i++) {
       bool same = true;
@@ -231,13 +231,13 @@ void wholeDay() {
     for (Utc now = kLeahDeparture - 10 * kHour; now < kLeahArrival + 12 * kHour; now += kMin) {
       in.flights.clear();
       for (const auto& f : all) in.flights.push_back(observe(f, now));
-      d.frame(in, now, 1, c);
+      d.update(in, now), d.frame(in, 1, c);
       CHECK(std::any_of(c.data(), c.data() + Canvas::kBytes, [](uint8_t b) { return b; }));
     }
   }
   Display d;
   Canvas c;
-  d.frame({}, kLeahArrival, .1, c);  // no flights and no planes
+  d.update({}, kLeahArrival), d.frame({}, .1, c);  // no flights and no planes
 }
 }  // namespace
 

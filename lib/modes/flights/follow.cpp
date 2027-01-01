@@ -28,7 +28,8 @@ void drawSaying(Canvas& c, const std::string& above, const std::string& main, bo
 }  // namespace
 
 void FollowMode::open(int, const ModeContext&) {
-  t_ = saying_ = 0;
+  t_.restart();
+  saying_ = 0;
   fact_ = 0;
 }
 
@@ -67,7 +68,7 @@ void FollowMode::say(const std::string& above, const std::string& main, bool goo
 }
 
 void FollowMode::step(double dt, const ModeContext& in) {
-  t_ += dt;
+  t_.step(dt);
   saying_ -= dt;
   if (const OverheadPlane* p = chosen(in.planes)) index_ = p - in.planes.data();
 }
@@ -79,7 +80,7 @@ void FollowMode::draw(Canvas& c, const ModeContext& in) const {
   } else {
     const OverheadPlane* p = chosen(in.planes);
     const size_t at = p ? p - in.planes.data() : 0;
-    drawOverhead(c, in.planes, at, in.radiusMi, t_, in.planesKnown);
+    drawOverhead(c, in.planes, at, in.radiusMi, t_.seconds(), in.planesKnown);
     if (!p) return;
     c.text(kSmall, std::to_string(at + 1) + "/" + std::to_string(in.planes.size()), 128, 13, kGrey, Align::Right);
   }

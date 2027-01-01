@@ -63,13 +63,13 @@ class TowerMode : public Mode {
  public:
   const Tower& game() const { return game_; }
 
-  void open(int, const ModeContext&) override { game_ = Tower(), t_ = 0; }
+  void open(int, const ModeContext&) override { game_ = Tower(), t_.restart(); }
   void turn(int by, const ModeContext&) override { game_.choose(by); }
   void click(const ModeContext&) override;
   void step(double dt, const ModeContext&) override;
-  void draw(Canvas& c, const ModeContext&) const override { drawTower(c, game_.state(), static_cast<float>(t_)); }
+  void draw(Canvas& c, const ModeContext&) const override { drawTower(c, game_.state(), t_); }
 
  private:
   Tower game_;
-  double t_ = 0;
+  Ticker t_;
 };

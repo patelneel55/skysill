@@ -56,6 +56,6 @@ class AlarmMode : public Mode {
 
  private:
   Alarm alarm_;
-  double t_ = 0;
+  Ticker t_;
   bool leaving_ = false;
 };

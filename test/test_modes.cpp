@@ -701,6 +701,15 @@ void following() {
   CHECK(!f.app.input().following);  // no planes to choose from
 }
 
+// Scenes stay on for weeks, and have to move as smoothly then as at first.
+void stillSmooth() {
+  Ticker t;
+  for (int day = 0; day < 100; day++) t.step(86400);
+  std::set<float> moments;
+  for (int i = 0; i < 60; i++) t.step(1 / 30.), moments.insert(t);
+  CHECK_EQ(moments.size(), size_t{60});
+}
+
 void clocks() {
   Device d;
   d.add("LEAH", "UA2834");
@@ -888,6 +897,7 @@ int main(int argc, char** argv) {
   alerts();
   following();
   clocks();
+  stillSmooth();
   waking();
   golden(argv[1], argv[2]);
   std::cout << "modes: " << (failures ? "FAILED" : "all passed") << "\n";

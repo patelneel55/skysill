@@ -102,13 +102,13 @@ void WindowSeatMode::click(const ModeContext&) {
 }
 
 void WindowSeatMode::step(double dt, const ModeContext&) {
-  t_ += dt;
+  t_.step(dt);
   label_ -= dt;
   shown_ += (ahead_ - shown_) * std::min(1.f, static_cast<float>(dt) * 3);
 }
 
 void WindowSeatMode::draw(Canvas& c, const ModeContext& in) const {
   const float minute = static_cast<float>(in.local % 86400) / 60 + shown_ * 30;
-  drawWindowSeat(c, windowMinute(minute, in.sun), in.forecast.at(in.now + static_cast<int64_t>(shown_ * 1800)), static_cast<float>(t_));
+  drawWindowSeat(c, windowMinute(minute, in.sun), in.forecast.at(in.now + static_cast<int64_t>(shown_ * 1800)), t_);
   if (label_ > 0) outlined(c, kSmall, ahead_ ? clockText(in.minute() + ahead_ * 30) : "NOW", 9, 3, kWhite);
 }

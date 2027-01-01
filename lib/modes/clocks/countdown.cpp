@@ -49,7 +49,7 @@ Countdown CountdownMode::shown(int64_t today) const {
 void CountdownMode::open(int, const ModeContext&) {
   index_ = 0;
   stage_ = Stage::Looking;
-  t_ = 0;
+  t_.restart();
 }
 
 void CountdownMode::turn(int by, const ModeContext& in) {
@@ -131,7 +131,7 @@ void CountdownMode::draw(Canvas& c, const ModeContext& in) const {
     choice(c, "REMOVE", choice(c, "KEEP", 2, 24, !remove_), 24, remove_, kRed);
     return;
   }
-  drawCountdown(c, now, in.local, index_, static_cast<int>(own_.size()) + 1, static_cast<float>(t_));
+  drawCountdown(c, now, in.local, index_, static_cast<int>(own_.size()) + 1, t_);
   if (in.holding > 0) {
     c.rect(0, 22, 128, 10, kBlack);
     const bool full = own_.size() >= kMost;

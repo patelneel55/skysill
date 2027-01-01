@@ -11,7 +11,7 @@ class WindowSeatMode : public Mode {
  public:
   static constexpr int kFurthest = 48;  // half hours
 
-  void open(int, const ModeContext&) override { ahead_ = 0, shown_ = 0, label_ = t_ = 0; }
+  void open(int, const ModeContext&) override { ahead_ = 0, shown_ = 0, label_ = 0, t_.restart(); }
   void turn(int by, const ModeContext&) override;
   void click(const ModeContext&) override;
   void step(double dt, const ModeContext&) override;
@@ -21,5 +21,6 @@ class WindowSeatMode : public Mode {
  private:
   int ahead_ = 0;     // half hours from now
   float shown_ = 0;   // catches up with it
-  double label_ = 0, t_ = 0;
+  Ticker t_;
+  double label_ = 0;
 };

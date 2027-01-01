@@ -30,5 +30,6 @@ class FireworksMode : public Mode {
 
   std::vector<Shell> shells_;
   int color_ = 0;
-  double t_ = 0, next_ = 0, label_ = 0;
+  Ticker t_;
+  double next_ = 0, label_ = 0;
 };

@@ -17,15 +17,15 @@ void drawScene(Canvas&, int scene, float t);
 
 class SceneMode : public Mode {
  public:
-  void open(int option, const ModeContext&) override { scene_ = option, clock_ = false, t_ = 0; }
+  void open(int option, const ModeContext&) override { scene_ = option, clock_ = false, t_.restart(); }
   int option() const override { return scene_; }
   void turn(int by, const ModeContext&) override;
   void click(const ModeContext&) override { clock_ = !clock_; }
-  void step(double dt, const ModeContext&) override { t_ += dt; }
+  void step(double dt, const ModeContext&) override { t_.step(dt); }
   void draw(Canvas&, const ModeContext&) const override;
 
  private:
   int scene_ = 0;
   bool clock_ = false;
-  double t_ = 0;
+  Ticker t_;
 };

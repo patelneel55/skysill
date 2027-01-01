@@ -27,7 +27,7 @@ class CountdownMode : public Mode {
   void click(const ModeContext&) override;
   void hold(const ModeContext&) override;
   bool back(const ModeContext&) override;
-  void step(double dt, const ModeContext&) override { t_ += dt; }
+  void step(double dt, const ModeContext&) override { t_.step(dt); }
   void background(double dt, const ModeContext&) override;
   void draw(Canvas&, const ModeContext&) const override;
   std::string saved() const override;
@@ -43,5 +43,5 @@ class CountdownMode : public Mode {
   int64_t day_ = 0;    // being added
   int kind_ = 1;
   bool remove_ = false;
-  double t_ = 0;
+  Ticker t_;
 };

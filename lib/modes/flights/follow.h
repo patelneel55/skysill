@@ -20,7 +20,8 @@ class FollowMode : public Mode {
   std::string plane_;
   size_t index_ = 0;  // where it was in the list, for when it leaves
   size_t fact_ = 0;
-  double t_ = 0, saying_ = 0;
+  Ticker t_;
+  double saying_ = 0;
   std::string above_, main_;
   bool good_ = true;
 };

@@ -39,7 +39,7 @@ void LandingMode::click(const ModeContext&) {
 }
 
 void LandingMode::step(double dt, const ModeContext&) {
-  t_ += dt;
+  t_.step(dt);
   game_.step(static_cast<float>(dt));
 }
 

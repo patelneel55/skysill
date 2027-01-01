@@ -66,7 +66,7 @@ class App : private ModeHost {
 
   // Null, or the reason the flight could not be added.
   const char* add(const std::string& person, const FlightMatch&, const std::string& date, bool pickup, Utc now);
-  void setKey(const std::string& key) { key_ = key; }  // FlightAware, empty for none
+  void setKey(const std::string& key) { key_ = key, changed_ = true; }  // FlightAware, empty for none
   void setHome(Place);
   void startSetup(const std::string& setupPassword);  // 8 digits, new each time
   Setup setup() const { return setup_; }
@@ -86,7 +86,7 @@ class App : private ModeHost {
 
  private:
   // app.cpp
-  void refresh(Utc now);
+  void refresh(Utc now);  // everything that depends on the time or on web answers
   void resolve(Entry&, const FlightMatch&);
   void paint(TrackedFlight&, const std::string& airline, Utc now);  // its logo and color
   const char* problemWith(const std::string& person, const std::string& flightNo, const std::string& date) const;
@@ -144,6 +144,7 @@ class App : private ModeHost {
 
   // Worked out from the rest.
   Utc now_ = 0;
+  bool changed_ = true;  // so work it out again, without waiting for the next second
   int64_t local_ = 0;  // the clock at home, as seconds since 1970 there
   std::vector<ClockCity> cities_;
   SunTimes sun_;

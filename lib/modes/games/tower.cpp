@@ -112,7 +112,7 @@ void TowerMode::click(const ModeContext& in) {
 }
 
 void TowerMode::step(double dt, const ModeContext& in) {
-  t_ += dt;
+  t_.step(dt);
   game_.step(static_cast<float>(dt), in.random);
 }
 

@@ -18,8 +18,9 @@ struct DisplayInput {
 
 class Display {
  public:
-  // `now` picks what is true, `dt` is real seconds since the last frame.
-  void frame(const DisplayInput&, Utc now, double dt, Canvas&);
+  // Call this when the flights have changed, and once a second.
+  void update(const DisplayInput&, Utc now);
+  void frame(const DisplayInput&, double dt, Canvas&);  // `dt` is real seconds since the last one
   void next() { rotator_.next(); }
   void turn(int by);  // choose a screen and stay on it
   void resume();      // go back to changing by itself
@@ -27,7 +28,6 @@ class Display {
   const Rotator& rotator() const { return rotator_; }
 
  private:
-  void refresh(const DisplayInput&, Utc now);
   size_t planeShown(const std::vector<OverheadPlane>&, double seconds, double dt);
 
   Rotator rotator_;

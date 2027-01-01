@@ -32,7 +32,8 @@ void burst(Canvas& c, const Shell& s, float t) {
 
 void FireworksMode::open(int, const ModeContext&) {
   shells_.clear();
-  t_ = label_ = 0;
+  t_.restart();
+  label_ = 0;
   next_ = .3;
 }
 
@@ -58,7 +59,7 @@ void FireworksMode::click(const ModeContext& in) {
 }
 
 void FireworksMode::step(double dt, const ModeContext& in) {
-  t_ += dt;
+  t_.step(dt);
   label_ -= dt;
   if ((next_ -= dt) <= 0) launch(in.random), next_ = 1.6 + in.random.unit() * 2;
   for (auto& s : shells_) {
@@ -69,7 +70,7 @@ void FireworksMode::step(double dt, const ModeContext& in) {
 }
 
 void FireworksMode::draw(Canvas& c, const ModeContext&) const {
-  drawFireworks(c, shells_, static_cast<float>(t_));
+  drawFireworks(c, shells_, t_);
   if (label_ > 0) drawShellColor(c, color_);
 }
 

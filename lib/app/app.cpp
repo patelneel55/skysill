@@ -25,6 +25,7 @@ uint32_t airlineColor(const std::string& code) {
 }  // namespace
 
 void App::setHome(Place p) {
+  changed_ = true;
   home_ = std::move(p);
   homeZone_ = home_.known() ? zoneNear(home_.lat, home_.lon) : "";
   if (home_.known()) web_.setHome(home_.lat, home_.lon);
@@ -76,6 +77,7 @@ const char* App::add(const std::string& rawName, const FlightMatch& m, const std
     people_.insert(people_.begin(), person);
     if (people_.size() > kMaxPeople) people_.pop_back();
   }
+  changed_ = true;
   refresh(now);
   return nullptr;
 }
@@ -135,15 +137,19 @@ bool App::isNight(Utc now) const {
 }
 
 void App::frame(Utc now, double dt, Canvas& c) {
-  now_ = now;
-  refresh(now);
+  if (now != now_ || changed_) {  // time is in whole seconds
+    now_ = now;
+    changed_ = false;
+    refresh(now);
+    refreshClocks(now);
+    display_.update(in_, now);
+  }
   const auto inputs = controls_.update(dt);  // taken even during setup, so they do not pile up
   if (setup_ == Setup::Done) {
-    refreshClocks(now);
     // First the time that has passed, then what was done by the end of it.
     modes_.step(dt, context(), alerting());
     for (const Input& i : inputs) act(i);
-    if (alerting() || modes_.showsFlights()) display_.frame(in_, now, dt, c);
+    if (alerting() || modes_.showsFlights()) display_.frame(in_, dt, c);
     else modes_.draw(c, context());
     if ((brightnessShown_ -= dt) > 0) drawBrightness(c, static_cast<int>(brightness() * 100 + .5));
     return;
@@ -172,6 +178,7 @@ double App::brightness() const {
 }
 
 void App::act(const Input& i) {
+  changed_ = true;
   if (i.gesture == Gesture::HeldTurn) {  // the same everywhere
     int& b = dimmed_ ? in_.settings.nightBrightness : in_.settings.brightness;
     b = std::clamp(((b + 5) / 10 + i.by) * 10, 10, 100);
@@ -225,6 +232,7 @@ void App::dismiss() {
   if (!slide || slide->screen != Screen::Alert) return;
   for (auto& e : entries_) if (e.flight.id == slide->flightId) e.flight.dismissed = true;
   for (auto& f : in_.flights) if (f.id == slide->flightId) f.dismissed = true;
+  display_.update(in_, now_);
 }
 
 void App::stopFollowing() {
@@ -322,6 +330,7 @@ void App::startSetup(const std::string& setupPassword) {
   followed_ = {};
   in_.following = false;
   modes_.forget();
+  changed_ = true;
 }
 
 void App::wifiResult(bool connected) {

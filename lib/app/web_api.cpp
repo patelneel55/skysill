@@ -68,6 +68,7 @@ Response App::handle(const Request& r, Utc now) {
   Response out = route(r, now);
   if (out.status != 200 || !out.body.empty()) return out;
   refresh(now);
+  changed_ = true;
   out.body = state(now);  // every change answers with the new state
   return out;
 }

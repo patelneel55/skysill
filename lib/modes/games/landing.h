@@ -19,13 +19,13 @@ class LandingMode : public Mode {
  public:
   const Landing& game() const { return game_; }
 
-  void open(int, const ModeContext&) override { game_ = {}, t_ = 0; }
+  void open(int, const ModeContext&) override { game_ = {}, t_.restart(); }
   void turn(int by, const ModeContext&) override { game_.steer(by); }
   void click(const ModeContext&) override;
   void step(double dt, const ModeContext&) override;
-  void draw(Canvas& c, const ModeContext&) const override { drawLanding(c, game_, static_cast<float>(t_)); }
+  void draw(Canvas& c, const ModeContext&) const override { drawLanding(c, game_, t_); }
 
  private:
   Landing game_;
-  double t_ = 0;
+  Ticker t_;
 };

@@ -8,6 +8,7 @@
 // only knows what is in ModeContext, so test/ can run one by itself. Use float,
 // not double, for anything done per pixel: the ESP32-S3 is slow with double.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -25,6 +26,19 @@ class Random {
  private:
   uint32_t next() { return (seed_ = seed_ * 1664525u + 1013904223u) >> 8; }
   uint32_t seed_ = 1;
+};
+
+// Seconds for animations. Starts again every four hours: these are pictures to
+// leave on, and after days a float has no room left for the time between frames.
+class Ticker {
+ public:
+  void restart() { t_ = 0; }
+  void step(double dt) { t_ = std::fmod(t_ + dt, 4 * 3600); }
+  double seconds() const { return t_; }
+  operator float() const { return static_cast<float>(t_); }
+
+ private:
+  double t_ = 0;
 };
 
 struct ClockCity {

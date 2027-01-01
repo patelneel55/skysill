@@ -81,7 +81,7 @@ bool AlarmMode::back(const ModeContext& in) {
 }
 
 void AlarmMode::background(double dt, const ModeContext& in) {
-  t_ += dt;
+  t_.step(dt);
   const bool was = calling();
   alarm_.step(dt, in.local);
   leaving_ = was && alarm_.state() == Alarm::State::Waiting;  // nobody answered
@@ -90,7 +90,7 @@ void AlarmMode::background(double dt, const ModeContext& in) {
 void AlarmMode::draw(Canvas& c, const ModeContext& in) const {
   switch (alarm_.state()) {
     case Alarm::State::Waiting: return drawAlarmSetting(c, alarm_.minute, alarm_.on);
-    case Alarm::State::Rising: return drawDawn(c, alarm_.dawn(), in.minute(), static_cast<float>(t_));
+    case Alarm::State::Rising: return drawDawn(c, alarm_.dawn(), in.minute(), t_);
     case Alarm::State::Snoozing: return drawSnoozing(c, alarm_.snoozeLeft());
   }
 }

@@ -1,6 +1,8 @@
 #include "screens.h"
 
 #include <algorithm>
+#include <array>
+#include <bitset>
 
 #include "../third_party/qrcodegen.hpp"
 #include "art.h"
@@ -48,22 +50,26 @@ Rgb timeColor(const FlightView& v) {
 // where the outline has a gap, are left unfilled.
 void fillRegion(Canvas& c, const RouteMap& map, MapPoint seed, Rgb color) {
   constexpr size_t kLeak = 700;
-  std::vector<bool> seen(Canvas::W * Canvas::H);
-  std::vector<int> queue, region;
-  queue.push_back(roundHalfUp(seed.y) * Canvas::W + roundHalfUp(seed.x));
-  while (!queue.empty()) {
-    const int n = queue.back();
-    queue.pop_back();
-    if (n < 0 || n >= Canvas::W * Canvas::H || seen[n] || map.border(n % Canvas::W, n / Canvas::W)) continue;
+  std::bitset<Canvas::W * Canvas::H> seen;
+  std::array<int16_t, kLeak> region;  // also the queue: everything after `next` still has neighbors to look at
+  size_t count = 0, next = 0;
+  bool leaked = false;
+  const auto visit = [&](int x, int y) {
+    if (x < 0 || y < 0 || x >= Canvas::W || y >= Canvas::H) return;
+    const int n = y * Canvas::W + x;
+    if (seen[n] || map.border(x, y)) return;
     seen[n] = true;
-    region.push_back(n);
-    if (region.size() > kLeak) return;
-    if (n % Canvas::W) queue.push_back(n - 1);
-    if (n % Canvas::W < Canvas::W - 1) queue.push_back(n + 1);
-    queue.push_back(n - Canvas::W);
-    queue.push_back(n + Canvas::W);
+    if (count == kLeak) leaked = true;
+    else region[count++] = static_cast<int16_t>(n);
+  };
+  visit(roundHalfUp(seed.x), roundHalfUp(seed.y));
+  while (next < count && !leaked) {
+    const int x = region[next] % Canvas::W, y = region[next] / Canvas::W;
+    next++;
+    visit(x - 1, y), visit(x + 1, y), visit(x, y - 1), visit(x, y + 1);
   }
-  for (const int n : region) c.px(n % Canvas::W, n / Canvas::W, color);
+  if (leaked) return;
+  for (size_t i = 0; i < count; i++) c.px(region[i] % Canvas::W, region[i] / Canvas::W, color);
 }
 
 const char* compass(double bearing) {
@@ -261,10 +267,16 @@ void drawEveryone(Canvas& c, const FlightView* people, int count) {
 
 void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, size_t shown, double radiusMi, double t, bool known) {
   constexpr double cx = 15, cy = 15.5, R = 15;
-  for (int k = 0; k < 96; k++) {
-    const double a = k / 96.0 * kCircle;
-    c.px(cx + std::cos(a) * R, cy + std::sin(a) * R, kRadarRing);
-  }
+  constexpr int kDots = 96;
+  static const auto ring = [] {  // the same every frame, so worked out once
+    std::array<std::array<int, 2>, kDots> dots{};
+    for (int k = 0; k < kDots; k++) {
+      const double a = static_cast<double>(k) / kDots * kCircle;
+      dots[k] = {roundHalfUp(cx + std::cos(a) * R), roundHalfUp(cy + std::sin(a) * R)};
+    }
+    return dots;
+  }();
+  for (const auto& dot : ring) c.px(dot[0], dot[1], kRadarRing);
   const double sweep = std::fmod(t * 1.3, kCircle);
   for (int j = 0; j < 18; j++) {
     const double a = sweep - j * .045, dx = std::cos(a), dy = std::sin(a);
