@@ -82,9 +82,10 @@ Then open <http://localhost:8032>. The page shows the display with its knob and 
 | Command | What it does |
 |---|---|
 | `make test` | Runs the tests |
+| `make approve` | Accepts how the drawings in `test/pictures` look now, after a change you meant |
 | `make png` | Saves a picture of each screen to `build/png` |
 | `make gif` | Records the tour above again (needs `ffmpeg`) |
-| `make maps` | Rebuilds the map and airport data (needs Node.js). Run `make zones` after it, for the time zones |
+| `make maps` | Rebuilds the map and airport data (needs Node.js) |
 
 ## Where the data comes from
 
@@ -103,24 +104,38 @@ Skysill works without an account. The free route lists are sometimes wrong, so i
 
 ## What's left
 
-- Build it for the ESP32-S3 and drive a real panel. Log how long each screen takes to draw, and make the maps of real flights outside the drawing loop: one can take a few tenths of a second.
+- Build it for the ESP32-S3 and drive a real panel. Log how long each screen takes to draw, and make the maps of real flights outside the drawing loop: one can take a few tenths of a second. Everything in `App` belongs to one thread, so the web server has to hand its requests to the drawing loop, along with their `Host` and `Origin` headers.
 - Read the real knob and button. They work in the simulator, but nothing reads the hardware yet.
-- Save flights and settings, which are currently lost on every restart. Alarms and countdowns are saved, but the device still needs its own `Storage`.
+- Save flights and settings, which are currently lost on every restart. Alarms, countdowns and the count of FlightAware lookups are saved, but the device still needs its own `Storage`.
 - Test FlightAware with a real key. It is written from their documentation and tested against sample answers.
 - Host `web/locate.html`, so "Use my location" can use the phone's GPS. Until then you search for your address.
 - Get the arrival weather for real flights. Only the sample flights have it.
+
+## Adding a flight screen or a setting
+
+A flight screen is a value in `Screen` ([`settings.h`](lib/core/settings.h)), a line in `kScreens` and in `drawScreen` ([`screens.cpp`](lib/render/screens.cpp)), its drawing, and when to show it ([`playlist.cpp`](lib/core/playlist.cpp)). The phone page lists it, with its preview and its switch, and the simulator names it, without being told.
+
+A setting that is a number is a field and a line in `kNumberSettings`, both in `settings.h`, and a control on the phone page.
+
+Colors, small pictures and shapes that more than one drawing uses are in [`art.h`](lib/render/art.h). To hold a new drawing to how it looks today, add a line to `cases()` in [`test_pictures.cpp`](test/test_pictures.cpp) and run `make approve`.
 
 ## Adding to the menu
 
 Each thing in the menu is a class with a file of its own, in `lib/modes/` under `flights`, `clocks`, `games` or `scenes`. It says what turning, clicking and holding do, how it changes over time, and how it is drawn. To add one, write its file and give it a line in [`registry.cpp`](lib/modes/registry.cpp). [`mode.h`](lib/modes/mode.h) has everything it can use: the time, the planes overhead, the sun and weather, and saving.
 
-The rules of a game are kept apart from its drawing, so either can change alone. What it asks and how hard it is are tables and settings near the top: airlines in `games/tails.cpp`, routes in `games/routes.cpp`, and `TowerRules` in `games/tower.h`.
+The rules of a game are kept apart from its drawing, so either can change alone. What it asks and how hard it is are tables and settings near the top: airlines in `games/tails.cpp`, routes in `games/routes.cpp`, and `TowerRules` in `games/tower.h`. The guessing games share [`quiz.h`](lib/modes/games/quiz.h), so another one needs only its questions and a picture.
 
 ## Code layout
 
 | Folder | What's in it |
 |---|---|
-| `lib/` | Everything meant for the device: flight logic, drawing, the menu and its modes, data sources, maps and the settings API. It doesn't depend on Arduino or the desktop. |
+| `lib/` | Everything meant for the device. It doesn't depend on Arduino or the desktop. |
+| `lib/core/` | Flights, settings, the knob, time, and the interfaces that a device fills in: `FlightSource`, `HttpClient` and `Storage` |
+| `lib/maps/` | Airports, time zones and the route maps |
+| `lib/render/` | The drawing kit and the flight screens |
+| `lib/sources/` | The web services: flights, drive times, weather and logos |
+| `lib/modes/` | The menu and everything in it |
+| `lib/app/` | The whole device, and the web API. It may use all of the above, and none of them use it |
 | `data/` | The phone page |
 | `desktop/` | The simulator and the picture and GIF tools |
 | `test/` | Tests, including pictures of the screens to compare against |

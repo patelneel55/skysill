@@ -1,0 +1,26 @@
+# Builds everything and runs the tests with two compilers, and once more with
+# checks for memory errors.
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: clang, cxx: clang++, flags: -O2}
+          - {name: gcc, cxx: g++, flags: -O2}
+          - {name: memory, cxx: g++, flags: "-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined"}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -j4 all test CXX="${{ matrix.cxx }}" CXXFLAGS="${{ matrix.flags }}" LDFLAGS="${{ matrix.flags }}"
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mismatch-${{ matrix.name }}
+          path: build/mismatch
+          if-no-files-found: ignore

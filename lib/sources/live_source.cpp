@@ -570,6 +570,7 @@ void LiveSource::follow(Track& t) {
   if (k.actDep && k.estArr && clock_ > k.estArr + kGiveUp) {
     // Without a schedule nobody else will say, so it landed when it should have.
     if (!t.paid) k.actArr = k.estArr;
+    k.hasLive = false;
     return;
   }
   const Utc dep = either(k.actDep, either(k.estDep, k.schedDep)), day = readTime(t.date);

@@ -40,8 +40,10 @@ extract:
 	node tools/extract.mjs
 	node tools/extract_modes.mjs
 
+# The time zones are matched to the airports by position, so always both.
 maps:
 	node tools/build_maps.mjs
+	node tools/build_zones.mjs
 
 zones:
 	node tools/build_zones.mjs
