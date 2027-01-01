@@ -28,14 +28,14 @@ int main(int argc, char** argv) {
     for (const auto& f : fixtures::stories(p)) v.push_back(makeView(fixtures::observe(f, fixtures::timeAt(p)), fixtures::timeAt(p)));
     v[0].shape = AircraftShape::Narrow;  // simulator.html has one drawing for every type
     Canvas c;
-    if (screen == "flight") drawFlight(c, v[who], t);
-    else if (screen == "everyone") drawEveryone(c, v.data(), count);
-    else if (screen == "overhead") drawOverhead(c, fixtures::planes(), static_cast<size_t>(t / 4), 10, t);
-    else if (screen == "map") drawMap(c, v[0]);
-    else if (screen == "aircraft") drawAircraft(c, v[0], t);
-    else if (screen == "deck") drawDeck(c, v[0]);
-    else if (screen == "pickup") drawPickup(c, v[0], t);
-    else CHECK(!"unknown screen");
+    const auto planes = fixtures::planes();
+    ScreenData d;
+    d.flight = &v[who];
+    d.people = v.data(), d.peopleCount = count;
+    d.planes = &planes, d.plane = static_cast<size_t>(t / 4);
+    Screen which{};
+    CHECK(findScreen(screen, which));
+    drawScreen(c, which, d, t);
 
     const std::string picture = readPicture(dir + "/" + file);
     CHECK(!picture.empty());

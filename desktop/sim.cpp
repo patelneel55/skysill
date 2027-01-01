@@ -23,13 +23,15 @@
 
 #include "app.h"
 #include "curl_client.h"
+#include "json.h"
 #include "live_source.h"
 #include "sample_source.h"
+#include "screens.h"
+#include "text.h"
 
 namespace {
 
 constexpr Utc kFirst = fixtures::kLeahDeparture - 4 * 3600, kLast = fixtures::kLeahArrival + 20 * 3600;
-const char* const kScreens[] = {"Flight", "Map", "Aircraft", "Flight deck", "Pickup", "Everyone", "Overhead", "Alert", "Following"};
 
 class FileStorage : public Storage {
  public:
@@ -107,28 +109,21 @@ class World {
 
   std::string json() {
     const Rotator& r = app_.display().rotator();
-    std::ostringstream o;
-    const bool showing = app_.modes().showsFlights();
-    o << "{\"mode\":\"" << (app_.modes().menuOpen() ? "MENU" : app_.modes().name()) << "\",\"showing\":" << (showing ? "true" : "false") << ",\"live\":" << (live_ ? "true" : "false") << ",\"clock\":" << now() << ",\"first\":" << kFirst << ",\"last\":" << kLast << ",\"speed\":" << speed_
-      << ",\"offline\":" << (source_.offline ? "true" : "false") << ",\"planes\":" << (source_.planes ? "true" : "false")
-      << ",\"index\":" << (r.current() ? static_cast<int>(r.index()) : -1) << ",\"playlist\":[";
-    for (size_t i = 0; i < r.count(); i++) {
-      const Slide& s = r.list()[i];
+    JsonWriter j;
+    j.object().field("mode", app_.modes().menuOpen() ? "MENU" : app_.modes().name()).field("showing", app_.modes().showsFlights()).field("live", live_);
+    j.field("clock", now()).field("first", kFirst).field("last", kLast).field("speed", speed_).field("offline", source_.offline).field("planes", source_.planes);
+    j.field("index", r.current() ? static_cast<int>(r.index()) : -1).array("playlist");
+    for (const Slide& s : r.list()) {
       std::string who;
       for (const auto& e : app_.entries()) if (e.flight.id == s.flightId) who = e.flight.person;
-      o << (i ? "," : "") << "{\"screen\":\"" << kScreens[static_cast<int>(s.screen)] << "\",\"who\":\"" << who << "\",\"seconds\":" << s.seconds << "}";
+      j.object().field("screen", infoFor(s.screen).name).field("who", who).field("seconds", s.seconds).end();
     }
-    o << "],\"flights\":[";
-    bool first = true;
-    for (const auto& e : app_.entries()) {
-      const TrackedFlight* f = source_.story(e.key);
-      if (!f) continue;
-      o << (first ? "" : ",") << "{\"id\":" << e.flight.id << ",\"person\":\"" << e.flight.person << "\",\"flight\":\"" << f->flightNo
-        << "\",\"cancelled\":" << (f->cancelled ? "true" : "false") << ",\"diverted\":" << (f->diverted ? "true" : "false") << "}";
-      first = false;
-    }
-    o << "]}";
-    return o.str();
+    j.end().array("flights");
+    for (const auto& e : app_.entries())
+      if (const TrackedFlight* f = source_.story(e.key))
+        j.object().field("id", e.flight.id).field("person", e.flight.person).field("flight", f->flightNo).field("cancelled", f->cancelled).field("diverted", f->diverted).end();
+    j.end().end();
+    return j.text();
   }
 
   // Brightness is a panel setting on the device, so it is applied here.
@@ -172,6 +167,18 @@ void readParams(const std::string& text, std::map<std::string, std::string>& out
     if (const size_t eq = pair.find('='); eq != std::string::npos) out[decoded(pair.substr(0, eq))] = decoded(pair.substr(eq + 1));
 }
 
+std::string header(const std::string& head, const std::string& name) {
+  std::istringstream in(head);
+  std::string line;
+  while (std::getline(in, line)) {
+    const size_t colon = line.find(':');
+    if (colon != name.size() || !std::equal(name.begin(), name.end(), line.begin(), [](char a, char b) { return a == std::tolower(static_cast<unsigned char>(b)); })) continue;
+    line.erase(line.find_last_not_of(" \r") + 1);
+    return trimmed(line.substr(colon + 1));
+  }
+  return "";
+}
+
 Response page(const char* file) {
   std::ifstream f(file, std::ios::binary);
   Response r{200, "text/html; charset=utf-8", {std::istreambuf_iterator<char>(f), {}}};
@@ -197,6 +204,9 @@ std::string respond(std::unique_ptr<World>& world, const std::string& raw, size_
   q.path = target.substr(0, mark);
   if (mark != std::string::npos) readParams(target.substr(mark + 1), q.params);
   if (raw.substr(0, headEnd).find("application/x-www-form-urlencoded") != std::string::npos) readParams(raw.substr(headEnd), q.params);
+
+  q.host = header(raw.substr(0, headEnd), "host");
+  q.origin = header(raw.substr(0, headEnd), "origin");
 
   Response r{404, "application/json", "{}"};
   std::string extra;

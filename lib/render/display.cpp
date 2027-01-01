@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "screens.h"
+#include "text.h"
 
 void Display::refresh(const DisplayInput& in, Utc now) {
   active_.clear();
@@ -30,10 +31,6 @@ size_t Display::planeShown(const std::vector<OverheadPlane>& planes, double seco
 
 namespace {
 constexpr double kLabelSeconds = 1.1;
-const char* screenName(Screen s) {
-  static const char* const names[] = {"FLIGHT", "MAP", "AIRCRAFT", "FLIGHT DECK", "PICKUP", "EVERYONE", "OVERHEAD", "ALERT", "FOLLOWING"};
-  return names[static_cast<int>(s)];
-}
 }  // namespace
 
 void Display::turn(int by) {
@@ -58,24 +55,20 @@ void Display::frame(const DisplayInput& in, Utc now, double dt, Canvas& c) {
   const auto it = std::find_if(pool.begin(), pool.end(), [&](const FlightView& v) { return v.id == slide->flightId; });
   const FlightView* v = it == pool.end() ? nullptr : &*it;
 
-  switch (slide->screen) {
-    case Screen::Overhead: drawOverhead(c, in.overhead, planeShown(in.overhead, in.settings.planeSeconds, dt), in.settings.overheadRadiusMi, t, in.overheadKnown); break;
-    case Screen::Everyone: {
-      const int first = slide->page * kPeoplePerPage;
-      drawEveryone(c, &active_[first], std::min<int>(kPeoplePerPage, active_.size() - first));
-      break;
-    }
-    case Screen::Flight: if (v) drawFlight(c, *v, t); break;
-    case Screen::Map: if (v && v->map) drawMap(c, *v); break;
-    case Screen::Aircraft: if (v) drawAircraft(c, *v, t); break;
-    case Screen::Deck: if (v) drawDeck(c, *v); break;
-    case Screen::Pickup: if (v) drawPickup(c, *v, t); break;
-    case Screen::Alert: if (v) drawAlert(c, *v, t); break;
-    case Screen::Following: drawFollowing(c, in.followed, static_cast<size_t>(t / 3)); break;
+  ScreenData d;
+  d.flight = v;
+  d.planes = &in.overhead, d.planesKnown = in.overheadKnown, d.radiusMi = in.settings.overheadRadiusMi;
+  d.followed = &in.followed;
+  if (slide->screen == Screen::Overhead) d.plane = planeShown(in.overhead, in.settings.planeSeconds, dt);
+  if (slide->screen == Screen::Everyone) {
+    const int first = slide->page * kPeoplePerPage;
+    d.people = &active_[first], d.peopleCount = std::min<int>(kPeoplePerPage, active_.size() - first);
   }
+  drawScreen(c, slide->screen, d, t);
+
   label_ -= dt;
   if (label_ > 0 && slide->screen != Screen::Alert) {
-    std::string name = rotator_.held() ? screenName(slide->screen) : "AUTOMATIC";
+    std::string name = rotator_.held() ? upper(infoFor(slide->screen).name) : "AUTOMATIC";
     if (rotator_.held() && v && active_.size() > 1) name += " " + v->person;
     drawScreenName(c, name, rotator_.index(), rotator_.count(), !rotator_.held());
   }

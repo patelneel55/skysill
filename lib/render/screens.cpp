@@ -192,6 +192,42 @@ void drawShape(Canvas& c, AircraftShape shape, int X, int bob, double t, Rgb tai
 }
 }  // namespace
 
+const ScreenInfo& infoFor(Screen s) {
+  static const ScreenInfo kScreens[] = {  // in the order of Screen
+      {"flight", "Flight", "Route, progress and time left", true},
+      {"map", "Map", "Which state or country they’re over", true},
+      {"aircraft", "Aircraft", "What they’re flying in", true},
+      {"deck", "Flight deck", "Altitude and speed, once in the air", true},
+      {"pickup", "Pickup", "When to leave for the airport", true},
+      {"everyone", "Everyone", "Up to three people at once", true},
+      {"overhead", "Overhead", "Planes near you when nobody’s flying", true},
+      {"alert", "Alert", "", false},
+      {"following", "Following", "", false}};
+  static_assert(sizeof kScreens / sizeof *kScreens == kScreenCount);
+  return kScreens[static_cast<int>(s)];
+}
+
+bool findScreen(const std::string& id, Screen& out) {
+  for (int i = 0; i < kScreenCount; i++)
+    if (id == infoFor(static_cast<Screen>(i)).id) return out = static_cast<Screen>(i), true;
+  return false;
+}
+
+void drawScreen(Canvas& c, Screen s, const ScreenData& d, double t) {
+  const FlightView* v = d.flight;
+  switch (s) {
+    case Screen::Flight: if (v) drawFlight(c, *v, t); break;
+    case Screen::Map: if (v && v->map) drawMap(c, *v); break;
+    case Screen::Aircraft: if (v) drawAircraft(c, *v, t); break;
+    case Screen::Deck: if (v) drawDeck(c, *v); break;
+    case Screen::Pickup: if (v) drawPickup(c, *v, t); break;
+    case Screen::Everyone: drawEveryone(c, d.people, d.peopleCount); break;
+    case Screen::Overhead: if (d.planes) drawOverhead(c, *d.planes, d.plane, d.radiusMi, t, d.planesKnown); break;
+    case Screen::Alert: if (v) drawAlert(c, *v, t); break;
+    case Screen::Following: if (d.followed) drawFollowing(c, *d.followed, static_cast<size_t>(t / 3)); break;
+  }
+}
+
 void drawFlight(Canvas& c, const FlightView& v, double t) {
   airlineMark(c, 0, 4, v);
   c.text(kSmall, v.flightNo, 28, 0, kWhite);

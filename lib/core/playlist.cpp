@@ -15,19 +15,20 @@ std::vector<Screen> extras(const FlightView& v, const Settings& s) {
 std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const std::vector<FlightView>& alerts,
                                  const Settings& s, unsigned cycle, bool everything, bool following) {
   std::vector<Slide> out;
-  for (const auto& v : alerts) out.push_back({Screen::Alert, v.id, 0, s.slideSeconds});
+  const double usual = s.slideSeconds;
+  for (const auto& v : alerts) out.push_back({Screen::Alert, v.id, 0, usual});
   if (!out.empty()) return out;
 
-  const Slide plane{Screen::Following, 0, 0, s.slideSeconds};
+  const Slide plane{Screen::Following, 0, 0, usual};
   if (active.empty()) {
     if (following) out.push_back(plane);
-    if (s.enabled(Screen::Overhead)) out.push_back({Screen::Overhead, 0, 0, s.slideSeconds});
+    if (s.enabled(Screen::Overhead)) out.push_back({Screen::Overhead, 0, 0, usual});
     return out;
   }
 
   const auto add = [&](Screen screen, const FlightView& v) {
     const bool soon = v.airborne() && v.minutesLeft <= s.landingSoonMin;
-    if (s.enabled(screen)) out.push_back({screen, v.id, 0, s.slideSeconds * (soon ? s.landingSoonFactor : 1)});
+    if (s.enabled(screen)) out.push_back({screen, v.id, 0, usual * (soon ? s.landingSoonFactor : 1)});
   };
 
   const auto addPickup = [&](const FlightView& v) {
@@ -42,7 +43,7 @@ std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const st
   } else {
     if (s.enabled(Screen::Everyone))
       for (int page = 0; page * kPeoplePerPage < static_cast<int>(active.size()); page++)
-        out.push_back({Screen::Everyone, 0, page, s.slideSeconds});
+        out.push_back({Screen::Everyone, 0, page, usual});
     for (const auto& v : active) {
       add(Screen::Flight, v);
       const auto more = extras(v, s);
@@ -53,7 +54,7 @@ std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const st
   }
   // Someone is flying, so turning screens off must not hide them completely.
   if (out.empty())
-    for (const auto& v : active) out.push_back({Screen::Flight, v.id, 0, s.slideSeconds});
+    for (const auto& v : active) out.push_back({Screen::Flight, v.id, 0, usual});
   if (following) out.push_back(plane);
   return out;
 }

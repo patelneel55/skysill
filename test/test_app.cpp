@@ -3,6 +3,7 @@
 #include "app.h"
 #include "check.h"
 #include "live_source.h"
+#include "screens.h"
 #include "web_data.h"
 
 namespace {
@@ -136,7 +137,7 @@ void stillLooking() {
 void previews() {
   Device d;
   for (int i = 0; i < 7; i++) {
-    const auto r = d.get("/api/preview", {{"screen", std::to_string(i)}});
+    const auto r = d.get("/api/preview", {{"screen", infoFor(static_cast<Screen>(i)).id}});
     CHECK_EQ(r.body.size(), Canvas::kBytes);
     CHECK(r.body.find_first_not_of('\0') != std::string::npos);
   }
@@ -159,10 +160,10 @@ void savedForLater() {
 void settings() {
   Device d;
   d.track("Maya", "AS386");
-  d.post("/api/settings", {{"slide", "8"}, {"plane", "15"}, {"radius", "25"}, {"screen", "1"}, {"on", "0"}});
-  CHECK_EQ(d.app.input().settings.slideSeconds, 8.0);
-  CHECK_EQ(d.app.input().settings.planeSeconds, 15.0);
-  CHECK_EQ(d.app.input().settings.overheadRadiusMi, 25.0);
+  d.post("/api/settings", {{"slide", "8"}, {"plane", "15"}, {"radius", "25"}, {"screen", "map"}, {"on", "0"}});
+  CHECK_EQ(d.app.input().settings.slideSeconds, 8);
+  CHECK_EQ(d.app.input().settings.planeSeconds, 15);
+  CHECK_EQ(d.app.input().settings.overheadRadiusMi, 25);
   CHECK(!d.app.input().settings.enabled(Screen::Map));
   CHECK_EQ(d.app.brightness(), .8);
   d.post("/api/settings", {{"night", "1"}, {"nightFrom", "13"}, {"nightTo", "14"}, {"nightBrightness", "10"}, {"utcOffset", "-300"}});
@@ -172,6 +173,88 @@ void settings() {
 
   // The key goes in and never comes back out.
   CHECK(!has(d.post("/api/settings", {{"key", "SECRET123"}}).body, "SECRET123"));
+}
+
+// One of the things asked for is wrong, so none of it happens.
+void allOrNothing() {
+  Device d;
+  CHECK_EQ(d.post("/api/settings", {{"brightness", "35"}, {"key", "not a key!"}}).status, 400);
+  CHECK_EQ(d.app.brightness(), .8);
+  CHECK_EQ(d.post("/api/settings", {{"slide", "9"}, {"home", "Nowhere"}, {"lat", "91"}, {"lon", "0"}}).status, 400);
+  CHECK_EQ(d.post("/api/settings", {{"slide", "9"}, {"screen", "alert"}}).status, 400);  // not one that can be turned off
+  CHECK_EQ(d.app.input().settings.slideSeconds, Settings{}.slideSeconds);
+}
+
+void startingOver() {
+  Device d;
+  for (const NumberSetting& n : kNumberSettings) d.post("/api/settings", {{n.name, std::to_string(n.low)}});
+  d.post("/api/settings", {{"screen", "map"}, {"on", "0"}});
+  for (const NumberSetting& n : kNumberSettings) CHECK_EQ(d.app.input().settings.*n.value, n.low);
+  d.app.startSetup("12345678");
+  for (const NumberSetting& n : kNumberSettings) CHECK_EQ(d.app.input().settings.*n.value, Settings{}.*n.value);
+  CHECK(d.app.input().settings.enabled(Screen::Map));
+}
+
+// The hours are the ones on the clock at home, whatever the phone said in winter.
+void dimsBySummerTime() {
+  Device d;
+  Canvas c;
+  d.post("/api/settings", {{"home", "Hoboken"}, {"lat", "40.744"}, {"lon", "-74.032"}, {"utcOffset", "-300"}});
+  d.post("/api/settings", {{"night", "1"}, {"nightFrom", "22"}, {"nightTo", "7"}, {"nightBrightness", "10"}});
+  d.app.frame(1815445800, .1, c);  // 12 July 2027, 10:30 pm in Hoboken
+  CHECK_EQ(d.app.brightness(), .1);
+  d.app.frame(1815445800 - 3600, .1, c);
+  CHECK_EQ(d.app.brightness(), .8);
+}
+
+void undoing() {
+  Device d;
+  for (int i = 0; i < 12; i++) CHECK_EQ(d.track("P" + std::to_string(i), "UA2834").status, 200);
+  CHECK_EQ(d.track("Extra", "UA2834").status, 400);
+  d.post("/api/flight", {{"id", "1"}, {"remove", "1"}});
+  CHECK_EQ(d.track("Extra", "UA2834").status, 200);
+  CHECK_EQ(d.post("/api/undo", {}).status, 409);  // its place has been taken
+  CHECK_EQ(d.app.entries().size(), size_t{12});
+  d.post("/api/flight", {{"id", "2"}, {"remove", "1"}});
+  d.track("P1", "UA2834");
+  CHECK_EQ(d.post("/api/undo", {}).status, 409);  // already added again
+}
+
+void otherWebsites() {
+  Device d;
+  const auto from = [&](const char* method, const char* host, const char* origin) {
+    return d.app.handle({method, method == std::string("GET") ? "/api/state" : "/api/settings", {{"brightness", "50"}}, host, origin}, d.now).status;
+  };
+  CHECK_EQ(from("POST", "skysill.local", "http://skysill.local"), 200);
+  CHECK_EQ(from("POST", "192.168.1.20", "http://192.168.1.20"), 200);
+  CHECK_EQ(from("POST", "localhost:8032", "http://localhost:8032"), 200);
+  CHECK_EQ(from("GET", "skysill.local", ""), 200);
+  CHECK_EQ(from("POST", "skysill.local", "https://example.com"), 403);
+  CHECK_EQ(from("POST", "skysill.local", "null"), 403);
+  CHECK_EQ(from("POST", "example.com", "http://example.com"), 403);  // their name, made to lead here
+  CHECK_EQ(from("GET", "example.com", ""), 403);
+}
+
+// Wi-Fi is often a few seconds behind the display itself.
+void triesAgainSoon() {
+  FakeWeb web;
+  SampleSource source;
+  App app(source, &web);
+  app.setKey("sample");
+  Canvas c;
+  app.add("LEAH", source.lookup("UA2834", "2026-12-26", kNow).matches[0], "2026-12-26", false, kNow);
+  CHECK_EQ(web.count("airline_logos"), 1);
+  web.asked[0].second(0, "");
+  app.frame(kNow + 20, .1, c);
+  CHECK_EQ(web.count("airline_logos"), 1);
+  app.frame(kNow + 31, .1, c);
+  CHECK_EQ(web.count("airline_logos"), 2);
+  web.asked[1].second(500, "");  // it is there, but has nothing for us
+  app.frame(kNow + 300, .1, c);
+  CHECK_EQ(web.count("airline_logos"), 2);
+  app.startSetup("12345678");  // and a fresh start asks afresh
+  app.add("LEAH", source.lookup("UA2834", "2026-12-26", kNow).matches[0], "2026-12-26", false, kNow + 300);
+  CHECK_EQ(web.count("airline_logos"), 3);
 }
 
 void firstTime() {
@@ -198,6 +281,12 @@ int main() {
   pickup();
   savedForLater();
   settings();
+  allOrNothing();
+  startingOver();
+  dimsBySummerTime();
+  undoing();
+  otherWebsites();
+  triesAgainSoon();
   firstTime();
   logosFromTheWeb();
   withoutKey();

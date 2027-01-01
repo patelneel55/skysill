@@ -26,9 +26,10 @@ void writeFrame(const Canvas& c) {
 }  // namespace
 
 int main() {
-  const Screen tour[] = {Screen::Flight, Screen::Map, Screen::Aircraft, Screen::Deck, Screen::Pickup, Screen::Everyone, Screen::Overhead};
   int frame = 0;
-  for (const Screen screen : tour)
+  for (int s = 0; s < kScreenCount; s++) {
+    const Screen screen = static_cast<Screen>(s);
+    if (!infoFor(screen).optional) continue;
     for (int i = 0; i < kSeconds * kFps; i++, frame++) {
       const double t = static_cast<double>(i) / kFps;
       const double p = kStart + frame * kSpeed / kFps / (fixtures::kLeahMinutes * 60);
@@ -36,16 +37,14 @@ int main() {
       std::vector<FlightView> v;
       for (const auto& f : fixtures::stories(p)) v.push_back(makeView(fixtures::observe(f, now), now));
       Canvas c;
-      switch (screen) {
-        case Screen::Flight: drawFlight(c, v[0], t); break;
-        case Screen::Map: drawMap(c, v[0]); break;
-        case Screen::Aircraft: drawAircraft(c, v[0], t); break;
-        case Screen::Deck: drawDeck(c, v[0]); break;
-        case Screen::Pickup: drawPickup(c, v[0], t); break;
-        case Screen::Everyone: drawEveryone(c, v.data(), static_cast<int>(v.size())); break;
-        default: drawOverhead(c, fixtures::planes(), static_cast<size_t>(t / 3), 10, t);
-      }
+      const auto planes = fixtures::planes();
+      ScreenData d;
+      d.flight = &v[0];
+      d.people = v.data(), d.peopleCount = static_cast<int>(v.size());
+      d.planes = &planes, d.plane = static_cast<size_t>(t / 3);
+      drawScreen(c, screen, d, t);
       if (t < kWipeSeconds) drawWipe(c, t / kWipeSeconds);
       writeFrame(c);
     }
+  }
 }

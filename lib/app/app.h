@@ -1,5 +1,9 @@
-// Everything the device remembers, and the web API that changes it. It does no
-// networking or storage itself, so it runs the same on a computer and an ESP32.
+// The whole device: what it remembers, what the knob and button do, and which
+// picture is up. It does no networking or storage itself, so it runs the same on
+// a computer and an ESP32. The web API it answers is in web_api.cpp.
+//
+// It belongs to one thread. Firmware must call everything here, web requests and
+// answers from HttpClient included, from the loop that calls frame().
 #pragma once
 #include <map>
 #include <memory>
@@ -13,6 +17,7 @@
 #include "sky.h"
 #include "source.h"
 #include "storage.h"
+#include "web_data.h"
 
 constexpr const char* kProductName = "Skysill";
 constexpr const char* kAddress = "skysill.local";
@@ -25,6 +30,7 @@ constexpr const char* kLocateUrl = "";
 struct Request {
   std::string method, path;
   std::map<std::string, std::string> params;  // query string and form fields together
+  std::string host = {}, origin = {};         // those headers, to turn other websites away
 };
 struct Response {
   int status = 200;
@@ -48,16 +54,11 @@ struct Place {
 
 enum class Setup { NeedsWifi, Connecting, Connected, Done };
 
-struct Drive {
-  int minutes = -1;
-  bool routed = false;  // from real roads, not a guess from the distance
-};
-
 class App : private ModeHost {
  public:
   // Without a client, drive times are guesses, logos are colored tails and the
   // weather is clear. Without storage, alarms and countdowns are forgotten.
-  explicit App(FlightSource& source, HttpClient* http = nullptr, Storage* storage = nullptr) : source_(source), http_(http), modes_(storage) {}
+  explicit App(FlightSource& source, HttpClient* http = nullptr, Storage* storage = nullptr) : source_(source), web_(http), modes_(storage) {}
   App(const App&) = delete;  // web answers point back here
 
   Response handle(const Request&, Utc now);
@@ -81,22 +82,15 @@ class App : private ModeHost {
   const DisplayInput& input() const { return in_; }
   const std::vector<Entry>& entries() const { return entries_; }
   double brightness() const;
-  Drive drive(const std::string& airport) const;
+  Drive drive(const std::string& airport) const { return web_.drive(airport); }
 
  private:
+  // app.cpp
   void refresh(Utc now);
   void resolve(Entry&, const FlightMatch&);
-  std::string state(Utc now) const;
-  Response lookup(const Request&, Utc now);
-  Response addFlight(const Request&, Utc now);
-  Response changeFlight(const Request&);
-  Response changeSettings(const Request&);
-  Response logo(const Request&) const;
-  Response preview(const Request&, Utc now);
-  void wantDrive(const std::string& airport, Utc now);
-  void wantLogo(const std::string& airline, Utc now);
-  void wantForecast(Utc now);
-  bool mayAsk(const std::string& what, Utc now);
+  void paint(TrackedFlight&, const std::string& airline, Utc now);  // its logo and color
+  const char* problemWith(const std::string& person, const std::string& flightNo, const std::string& date) const;
+  int homeOffset(Utc now) const;  // seconds from UTC to the clock at home
   bool isNight(Utc now) const;
   bool alerting() const;
   void act(const Input&);
@@ -106,6 +100,18 @@ class App : private ModeHost {
   void refreshFollowed(Utc now);
   void refreshClocks(Utc now);
   ModeContext context();
+
+  // web_api.cpp
+  Response route(const Request&, Utc now);
+  std::string state(Utc now) const;
+  Response lookup(const Request&, Utc now);
+  Response addFlight(const Request&, Utc now);
+  Response changeFlight(const Request&);
+  Response undo();
+  Response changeSettings(const Request&);
+  Response joinWifi(const Request&);
+  Response logo(const Request&) const;
+  Response preview(const Request&, Utc now);
 
   struct Followed {
     bool on = false;
@@ -117,35 +123,30 @@ class App : private ModeHost {
   };
 
   FlightSource& source_;
-  HttpClient* http_;
-  std::map<std::string, Utc> asked_;
+  WebData web_;
   std::vector<Entry> entries_;
   std::vector<Entry> removed_;  // the last one, for undo
   std::vector<std::string> people_;
-  std::map<std::string, int> drives_;  // from `home_`, by airport
-  int homeVersion_ = 0;
-  std::map<std::string, std::shared_ptr<const Logo>> logos_;
+  int nextId_ = 1;
   Place home_;
-  DisplayInput in_;
+  std::string homeZone_;
+  std::string key_;
+  DisplayInput in_;  // has the settings
   Display display_;
   Controls controls_;
   Modes modes_;
   Followed followed_;
-  Utc now_ = 0;
-  std::string homeZone_;
-  std::vector<ClockCity> cities_;
-  int64_t local_ = 0;  // the clock at home, as seconds since 1970 there
-  SunTimes sun_;
-  Forecast forecast_;
-  Utc forecastAt_ = 0;
   Random random_;
-  double brightnessShown_ = 0;  // seconds left to show it
+
   Setup setup_ = Setup::Done;
   std::string wifi_ = "Home", wifiPassword_, setupPassword_;
   bool wifiFailed_ = false;
-  int extraMin_ = 10;  // traffic, parking, walking in
-  std::string key_;
-  int brightness_ = 80, nightBrightness_ = 15, nightFrom_ = 22, nightTo_ = 7, utcOffsetMin_ = 0;
-  bool night_ = false, dimmed_ = false;
-  int nextId_ = 1;
+
+  // Worked out from the rest.
+  Utc now_ = 0;
+  int64_t local_ = 0;  // the clock at home, as seconds since 1970 there
+  std::vector<ClockCity> cities_;
+  SunTimes sun_;
+  bool dimmed_ = false;
+  double brightnessShown_ = 0;  // seconds left to show it
 };

@@ -3,10 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 
 #include "../third_party/ArduinoJson.h"
+#include "geo.h"
+#include "route_maps.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -25,12 +25,11 @@ std::string driveUrl(double lat1, double lon1, double lat2, double lon2) {
 }
 
 int driveMinutesFrom(const std::string& json) {
-  if (json.find("\"code\":\"Ok\"") == std::string::npos) return -1;
-  // The route's own total comes right before its distance. Its legs come first.
-  const size_t legs = json.find("\"weight_name\"");
-  const size_t at = json.find("\"duration\":", legs == std::string::npos ? 0 : legs);
-  if (at == std::string::npos) return -1;
-  const double seconds = std::atof(json.c_str() + at + std::strlen("\"duration\":"));
+  JsonDocument filter, doc;
+  filter["code"] = true;
+  filter["routes"][0]["duration"] = true;
+  if (deserializeJson(doc, json, DeserializationOption::Filter(filter)) || doc["code"] != "Ok") return -1;
+  const double seconds = doc["routes"][0]["duration"] | 0.0;
   return seconds > 0 && seconds < 86400 ? static_cast<int>(std::ceil(seconds / 60)) : -1;
 }
 
@@ -65,21 +64,21 @@ std::shared_ptr<const Logo> logoFromPixels(const uint8_t* rgba, int width, int h
   // with a solid background carry their own contrast.
   const bool lift = solid < .85 * width * height;
   const int w = x1 - x0 + 1, h = y1 - y0 + 1;
-  const double step = std::max(w, h) / static_cast<double>(N), left = x0 + (w - N * step) / 2, top = y0 + (h - N * step) / 2;
+  const float step = std::max(w, h) / static_cast<float>(N), left = x0 + (w - N * step) / 2, top = y0 + (h - N * step) / 2;
 
   auto out = std::make_shared<Logo>();
   constexpr int kSub = 6;  // samples per LED, each way
   for (int j = 0; j < N; j++)
     for (int i = 0; i < N; i++) {
-      double sum[3] = {};
+      float sum[3] = {};
       for (int s = 0; s < kSub * kSub; s++) {
-        const int x = static_cast<int>(std::floor(left + (i + (s % kSub + .5) / kSub) * step)), y = static_cast<int>(std::floor(top + (j + (s / kSub + .5) / kSub) * step));
+        const int x = static_cast<int>(std::floor(left + (i + (s % kSub + .5f) / kSub) * step)), y = static_cast<int>(std::floor(top + (j + (s / kSub + .5f) / kSub) * step));
         if (x < 0 || y < 0 || x >= width || y >= height) continue;
         const uint8_t* p = rgba + (y * width + x) * 4;
-        const double peak = std::max({p[0], p[1], p[2], uint8_t{1}}), gain = lift && peak < 170 ? 170 / peak : 1;
+        const float peak = std::max({p[0], p[1], p[2], uint8_t{1}}), gain = lift && peak < 170 ? 170 / peak : 1;
         for (int k = 0; k < 3; k++) sum[k] += (gain > 20 ? 170 : p[k] * gain) * p[3] / 255;
       }
-      for (int k = 0; k < 3; k++) (*out)[(j * N + i) * 3 + k] = static_cast<uint8_t>(std::min(255., sum[k] / (kSub * kSub) + .5));
+      for (int k = 0; k < 3; k++) (*out)[(j * N + i) * 3 + k] = static_cast<uint8_t>(std::min(255.f, sum[k] / (kSub * kSub) + .5f));
     }
   return out;
 }
@@ -106,4 +105,78 @@ bool readForecast(const std::string& json, Forecast& out) {
     out.hours.push_back(last);
   }
   return true;
+}
+
+void WebData::ask(const std::string& what, bool forHome, const std::string& url, Utc now, std::function<void(const std::string&)> use) {
+  constexpr int kAgain = 600, kOffline = 30;
+  if (!http_) return;
+  Asked& a = asked_[what];
+  if (a.at && now >= a.at && now - a.at < a.wait) return;
+  a = {now, kAgain, forHome};
+  http_->get(url, [this, what, forHome, version = homeVersion_, use = std::move(use)](int status, const std::string& body) {
+    if (forHome && version != homeVersion_) return;
+    if (status == 200) return use(body);
+    // No answer at all usually means the Wi-Fi is not up yet.
+    if (const auto it = asked_.find(what); !status && it != asked_.end()) it->second.wait = kOffline;
+  });
+}
+
+void WebData::clearHome() {
+  hasHome_ = false;
+  homeVersion_++;
+  drives_.clear();
+  forecast_ = {};
+  forecastAt_ = 0;
+  for (auto it = asked_.begin(); it != asked_.end();) it = it->second.forHome ? asked_.erase(it) : std::next(it);
+}
+
+void WebData::setHome(double lat, double lon) {
+  clearHome();
+  hasHome_ = true;
+  lat_ = lat, lon_ = lon;
+}
+
+void WebData::forget() {
+  clearHome();
+  logos_.clear();
+  asked_.clear();
+}
+
+Drive WebData::drive(const std::string& airport) const {
+  if (const auto it = drives_.find(airport); it != drives_.end()) return {it->second, true};
+  Airport a;
+  if (!hasHome_ || !findAirport(airport, a)) return {};
+  const double road = milesBetween(lat_, lon_, a.lat, a.lon) * 1.3;
+  if (road > 250) return {};  // nobody drives that far to pick someone up
+  return {static_cast<int>(std::ceil((10 + road / 40 * 60) / 5)) * 5, false};
+}
+
+void WebData::askDrive(const std::string& airport, Utc now) {
+  const Drive known = drive(airport);
+  Airport a;
+  if (known.routed || known.minutes < 0 || !findAirport(airport, a)) return;
+  ask("drive " + airport, true, driveUrl(lat_, lon_, a.lat, a.lon), now, [this, airport](const std::string& body) {
+    if (const int minutes = driveMinutesFrom(body); minutes > 0) drives_[airport] = minutes;
+  });
+}
+
+std::shared_ptr<const Logo> WebData::logo(const std::string& airline) const {
+  const auto it = logos_.find(airline);
+  return it == logos_.end() ? nullptr : it->second;
+}
+
+void WebData::askLogo(const std::string& airline, Utc now) {
+  if (airline.size() != 2 || logos_.count(airline)) return;
+  ask("logo " + airline, false, logoUrl(airline), now, [this, airline](const std::string& body) {
+    if (auto logo = logoFromPng(body)) logos_[airline] = logo;
+  });
+}
+
+void WebData::askForecast(Utc now) {
+  constexpr Utc kFresh = 1800;
+  if (!hasHome_ || (forecastAt_ && now >= forecastAt_ && now - forecastAt_ < kFresh)) return;
+  ask("weather", true, forecastUrl(lat_, lon_), now, [this, now](const std::string& body) {
+    Forecast f;
+    if (readForecast(body, f)) forecast_ = std::move(f), forecastAt_ = now;
+  });
 }

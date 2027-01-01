@@ -15,9 +15,8 @@ TrackedFlight leah() { return stories(.4)[0]; }
 FlightView at(const TrackedFlight& f, Utc now) { return makeView(observe(f, now), now); }
 
 std::string names(const std::vector<Slide>& list) {
-  static const char* const n[] = {"Flight", "Map", "Aircraft", "Deck", "Pickup", "Everyone", "Overhead", "Alert"};
   std::string s;
-  for (const auto& x : list) s += (s.empty() ? "" : " ") + std::string(n[static_cast<int>(x.screen)]) + (x.flightId ? std::to_string(x.flightId) : "");
+  for (const auto& x : list) s += (s.empty() ? "" : " ") + std::string(infoFor(x.screen).id) + (x.flightId ? std::to_string(x.flightId) : "");
   return s;
 }
 
@@ -75,26 +74,26 @@ void activeWindow() {
 
 void playlists() {
   Settings s;
-  CHECK_EQ(names(buildPlaylist({}, {}, s)), "Overhead");
-  CHECK_EQ(names(buildPlaylist(people(1), {}, s)), "Flight1 Map1 Aircraft1 Deck1");
-  CHECK_EQ(names(buildPlaylist(people(1, .7), {}, s)), "Flight1 Map1 Aircraft1 Deck1 Pickup1");
-  CHECK_EQ(names(buildPlaylist(people(2), {}, s)), "Everyone Flight1 Map1 Flight2 Aircraft2");
-  CHECK_EQ(names(buildPlaylist(people(3), {}, s, 1)), "Everyone Flight1 Aircraft1 Flight2 Deck2 Flight3 Deck3");
-  CHECK_EQ(names(buildPlaylist(people(4), {}, s)), "Everyone Everyone Flight1 Map1 Flight2 Aircraft2 Flight3 Aircraft3 Flight4 Map4");
+  CHECK_EQ(names(buildPlaylist({}, {}, s)), "overhead");
+  CHECK_EQ(names(buildPlaylist(people(1), {}, s)), "flight1 map1 aircraft1 deck1");
+  CHECK_EQ(names(buildPlaylist(people(1, .7), {}, s)), "flight1 map1 aircraft1 deck1 pickup1");
+  CHECK_EQ(names(buildPlaylist(people(2), {}, s)), "everyone flight1 map1 flight2 aircraft2");
+  CHECK_EQ(names(buildPlaylist(people(3), {}, s, 1)), "everyone flight1 aircraft1 flight2 deck2 flight3 deck3");
+  CHECK_EQ(names(buildPlaylist(people(4), {}, s)), "everyone everyone flight1 map1 flight2 aircraft2 flight3 aircraft3 flight4 map4");
   CHECK_EQ(buildPlaylist(people(1, .95), {}, s)[0].seconds, s.slideSeconds * s.landingSoonFactor);
-  CHECK_EQ(names(buildPlaylist(people(3), {people(1)[0]}, s)), "Alert1");
+  CHECK_EQ(names(buildPlaylist(people(3), {people(1)[0]}, s)), "alert1");
 
   // Two people: the pickup joins only for the one being picked up, and the flight
   // deck waits for takeoff.
-  CHECK_EQ(names(buildPlaylist(people(2, .7), {}, s, 2)), "Everyone Flight1 Deck1 Pickup1 Flight2 Aircraft2");
-  CHECK_EQ(names(buildPlaylist(people(1, 0), {}, s)), "Flight1 Map1 Aircraft1");
+  CHECK_EQ(names(buildPlaylist(people(2, .7), {}, s, 2)), "everyone flight1 deck1 pickup1 flight2 aircraft2");
+  CHECK_EQ(names(buildPlaylist(people(1, 0), {}, s)), "flight1 map1 aircraft1");
 
   auto noDrive = people(1, .7);
   noDrive[0].pickup = false;
-  CHECK_EQ(names(buildPlaylist(noDrive, {}, s)), "Flight1 Map1 Aircraft1 Deck1");
+  CHECK_EQ(names(buildPlaylist(noDrive, {}, s)), "flight1 map1 aircraft1 deck1");
   s.disabledScreens = ~0u;
   CHECK_EQ(names(buildPlaylist({}, {}, s)), "");
-  CHECK_EQ(names(buildPlaylist(people(1), {}, s)), "Flight1");
+  CHECK_EQ(names(buildPlaylist(people(1), {}, s)), "flight1");
 }
 
 void cancellation() {

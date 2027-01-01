@@ -190,7 +190,7 @@ const way = f => { const m = S.drives[f.dest] ?? f.drive; return m > 0 ? {m, exa
 const P = {
   flights() {
     const rows = S.flights.map(f => `<li style="border:0"><a class="fl${f.over || f.paused || f.waiting ? ' dim' : ''}" href="#flight/${f.id}"><div class="a">${mark(f)}<span class="who">${esc(name(f.person))}<small>${esc(f.flight)}</small></span><span class="st">${status(f)}</span></div>${routeLine(f)}</a></li>`).join('');
-    return ['Flights', `${removed ? `<div class="note pair" role="status" style="align-items:center"><span>Removed ${removed}</span><button data-do="undo">Undo</button></div>` : ''}
+    return ['Flights', `${removed ? `<div class="note pair" role="status" style="align-items:center"><span>Removed ${esc(removed)}</span><button data-do="undo">Undo</button></div>` : ''}
       ${rows ? `<ul class="lines">${rows}</ul>` : `<h2>Who’s flying next?</h2><p>Add their flight and the display follows them from an hour before takeoff until they land. Until then it shows planes passing over ${esc(S.home?.name.split(',')[0] || 'you')}.</p>`}
       ${rows ? '' : '<a class="btn main" href="#add">Add a flight</a>'}`, rows ? `<a class="plus" href="#add" aria-label="Add a flight">${icon.plus}</a>` : ''];
   },
@@ -208,7 +208,7 @@ const P = {
       <p class="big">${head}</p><p class="q" style="font-size:17px">${sub}</p>
       ${f.offRoute ? `<div class="note"><p>A plane is flying as ${esc(f.flight)} right now, but not from ${esc(f.originCity)} to ${esc(f.destCity)}. The free route lists may be out of date. A FlightAware key would settle it.</p></div>` : ''}
       ${f.choose ? `<div class="note"><p>${esc(f.flight)} is more than one flight that day. Remove this and add it again to choose the right one.</p></div>` : f.waiting ? `<div class="note"><p>Airlines publish details about two days ahead. The display fills them in by itself.</p></div>` : `${routeLine(f)}
-      <div class="prev" style="margin-top:var(--s5)"><canvas width="1024" height="256" data-prev="screen=1&flight=${f.id}" role="img" aria-label="Map of the route"></canvas></div>
+      <div class="prev" style="margin-top:var(--s5)"><canvas width="1024" height="256" data-prev="screen=map&flight=${f.id}" role="img" aria-label="Map of the route"></canvas></div>
       <dl class="facts">${facts.join('')}</dl>
       ${f.over ? '' : `<h2>Picking ${esc(name(f.person))} up?</h2><label class="sw"><span>Tell me when to leave${w ? `<small>${w.exact ? '' : 'About '}${w.m} min drive to ${f.dest}, plus ${S.extra} min to spare</small>` : `<small>${S.home ? `${esc(f.destCity)} is too far to drive` : 'Set your location first'}</small>`}</span><input type="checkbox" role="switch" data-do="pickup" data-id="${f.id}"${f.pickup && w ? ' checked' : ''}${w ? '' : ' disabled'}></label>
       ${f.pickup && w && f.arr && f.phase !== 'LANDED' ? `<div class="note"><p>Leave at <b>${clock(leave)}</b>. The display counts down to it near the end of the flight.</p></div>` : ''}`}`}
@@ -235,12 +235,11 @@ const P = {
       ${pick(at)}<p class="help err" id="addMsg" role="status"></p><button class="main" data-do="track" style="margin-top:0">Track ${who}’s flight</button><a class="btn plain" style="width:100%;margin-top:var(--s2)" href="#add">Not this one</a>`, '', '#add'];
   },
   screens() {
-    const about = ['Route, progress and time left', 'Which state or country they’re over', 'What they’re flying in', 'Altitude and speed, once in the air', 'When to leave for the airport', 'Up to three people at once', 'Planes near you when nobody’s flying'];
     return ['Screens', `<div class="pair"><label class="t" for="bright">Brightness</label><output id="brightN">${S.brightness}%</output></div><input id="bright" type="range" min="5" max="100" step="5" value="${S.brightness}" data-set="brightness" data-unit="%">
       <div class="pair"><label class="t" style="margin-top:var(--s3)" for="slide">Time on each screen</label><output id="slideN">${S.slide} sec</output></div><input id="slide" type="range" min="5" max="60" step="5" value="${S.slide}" data-set="slide" data-unit=" sec">
       <label class="sw"><span>Dim at night</span><input type="checkbox" role="switch" data-set="night"${S.night ? ' checked' : ''}></label>
-      <div id="nightBox"${S.night ? '' : ' hidden'}><div class="row" style="flex-wrap:nowrap">${hour('nightFrom')}<span>to</span>${hour('nightTo')}</div><div class="pair"><label class="t" for="nb">Night brightness</label><output id="nbN">${S.nightBrightness ? S.nightBrightness + '%' : 'Off'}</output></div><input id="nb" type="range" min="0" max="50" step="5" value="${S.nightBrightness}" data-set="nightBrightness" data-unit="%"></div>
-      <h2>What it can show</h2><ul class="lines screens">${S.screens.map((s, i) => `<li class="${s.on ? '' : 'off'}"><label class="sw"><span>${s.name}<small>${about[i]}</small></span><input type="checkbox" role="switch" data-screen="${i}"${s.on ? ' checked' : ''}></label>${i === 6 ? `<div class="pair"><label class="t" style="margin-top:0" for="radius">How far to look</label><output id="radiusN">${S.radius} miles</output></div><input id="radius" type="range" min="5" max="50" step="5" value="${S.radius}" data-set="radius" data-unit=" miles"><div class="pair"><label class="t" style="margin-top:var(--s3)" for="plane">Time on each plane</label><output id="planeN">${S.plane} sec</output></div><input id="plane" type="range" min="5" max="60" step="5" value="${S.plane}" data-set="plane" data-unit=" sec" style="margin-bottom:var(--s3)">` : ''}<div class="prev"><canvas width="1024" height="256" data-prev="screen=${i}" role="img" aria-label="${s.name} screen"></canvas></div></li>`).join('')}</ul>`];
+      <div id="nightBox"${S.night ? '' : ' hidden'}><div class="row" style="flex-wrap:nowrap">${hour('nightFrom')}<span>to</span>${hour('nightTo')}</div><div class="pair"><label class="t" for="nb">Night brightness</label><output id="nbN">${S.nightBrightness ? S.nightBrightness + '%' : 'Off'}</output></div><input id="nb" type="range" min="0" max="100" step="5" value="${S.nightBrightness}" data-set="nightBrightness" data-unit="%"></div>
+      <h2>What it can show</h2><ul class="lines screens">${S.screens.map(s => `<li class="${s.on ? '' : 'off'}"><label class="sw"><span>${s.name}<small>${s.about}</small></span><input type="checkbox" role="switch" data-screen="${s.id}"${s.on ? ' checked' : ''}></label>${s.id === 'overhead' ? `<div class="pair"><label class="t" style="margin-top:0" for="radius">How far to look</label><output id="radiusN">${S.radius} miles</output></div><input id="radius" type="range" min="5" max="50" step="5" value="${S.radius}" data-set="radius" data-unit=" miles"><div class="pair"><label class="t" style="margin-top:var(--s3)" for="plane">Time on each plane</label><output id="planeN">${S.plane} sec</output></div><input id="plane" type="range" min="5" max="60" step="5" value="${S.plane}" data-set="plane" data-unit=" sec" style="margin-bottom:var(--s3)">` : ''}<div class="prev"><canvas width="1024" height="256" data-prev="screen=${s.id}" role="img" aria-label="${s.name} screen"></canvas></div></li>`).join('')}</ul>`];
   },
   settings() {
     const go = (h, t, s) => `<li><a class="go" href="#${h}"><span>${t}<small>${s}</small></span>${icon.next}</a></li>`;
@@ -298,6 +297,8 @@ function render(force) {
   paint();
 }
 const say = (id, text, bad) => { const el = $(id); if (el) { el.textContent = text; el.classList.toggle('err', !!bad); } };
+// On pages with no line of their own for messages, it goes at the top.
+const sayOr = (id, text) => { if (id && $(id)) return say(id, text, true); $('#oops')?.remove(); view.insertAdjacentHTML('afterbegin', `<p class="note err" id="oops" role="alert">${esc(text)}</p>`); };
 const go = hash => { if (location.hash === hash) render(true); else location.hash = hash; };
 async function scan() { nets = null; try { nets = await (await fetch('/api/networks')).json(); } catch { nets = []; } render(true); }
 
@@ -347,7 +348,7 @@ view.addEventListener('click', async e => {
       draft = {}; found = null; return go('#flights');
     }
     render(true);
-  } catch (err) { b.disabled = false; say({track: '#addMsg', gps: '#placeMsg', here: '#placeMsg'}[what] || '#keyMsg', err.message, true); }
+  } catch (err) { b.disabled = false; sayOr({track: '#addMsg', gps: '#placeMsg', here: '#placeMsg', unkey: '#keyMsg'}[what], err.message); }
 });
 view.addEventListener('submit', async e => {
   e.preventDefault();

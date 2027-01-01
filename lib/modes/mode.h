@@ -49,7 +49,7 @@ struct ModeContext {
   double holding = 0;     // how far a long hold of the knob has got, 0 to 1
   const std::vector<OverheadPlane>& planes;
   bool planesKnown = true;
-  double radiusMi = 10;
+  int radiusMi = 10;
   const FollowedPlane* followed = nullptr;  // null when there is none
   const std::vector<ClockCity>& cities;     // home first
   SunTimes sun = {};

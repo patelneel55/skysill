@@ -1,10 +1,37 @@
-// The screens. Each draws onto a cleared canvas. `t` is seconds and only drives
-// animation. Layouts come from simulator.html, and test/ holds them to it.
+// The flight screens. Each draws onto a cleared canvas. `t` is seconds and only
+// drives animation. Layouts come from simulator.html, and test/ holds them to it.
+//
+// To add one: a value in Screen (settings.h), a line in kScreens and in
+// drawScreen (screens.cpp), its drawing, and when to show it (playlist.cpp). The
+// phone page and the simulator find out about it by themselves.
 #pragma once
 #include <vector>
 
 #include "canvas.h"
 #include "flight.h"
+
+struct ScreenInfo {
+  const char* id;     // for the phone page, and for saving. Never change one
+  const char* name;
+  const char* about;  // for the phone page
+  bool optional;      // can be turned off there
+};
+const ScreenInfo& infoFor(Screen);
+bool findScreen(const std::string& id, Screen& out);
+
+// What the screens draw from. Each needs only some of it, and draws nothing
+// without that.
+struct ScreenData {
+  const FlightView* flight = nullptr;
+  const FlightView* people = nullptr;  // for Everyone
+  int peopleCount = 0;
+  const std::vector<OverheadPlane>* planes = nullptr;
+  size_t plane = 0;         // the one to describe
+  double radiusMi = 10;
+  bool planesKnown = true;
+  const FollowedPlane* followed = nullptr;
+};
+void drawScreen(Canvas&, Screen, const ScreenData&, double t);
 
 void drawFlight(Canvas&, const FlightView&, double t);
 void drawMap(Canvas&, const FlightView&);  // needs v.map
