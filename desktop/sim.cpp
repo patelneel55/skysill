@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <csignal>
+#include <cstring>
 #include <ctime>
 #include <cstdlib>
 #include <fstream>
@@ -53,6 +54,14 @@ class FileStorage : public Storage {
   static std::string path(const std::string& name) { return "build/saved/" + name; }
 };
 
+// The sample day never changes, and a real orbit is only good for some days, so
+// that day has an orbit of its own.
+void fetchForSamples(HttpJob& job) {
+  if (job.url != stationUrl()) return fetchWithCurl(job);
+  job.status = 200;
+  job.body = R"([{"EPOCH":"2026-12-26T12:00:00","MEAN_MOTION":15.495,"ECCENTRICITY":0.0005,"INCLINATION":51.63,"RA_OF_ASC_NODE":225,"ARG_OF_PERICENTER":200,"MEAN_ANOMALY":0,"BSTAR":0.0003}])";
+}
+
 enum class Start { Live, LiveFirstTime, Samples, SamplesFirstTime };
 
 // The device plus the things only a simulator has: its own clock and events.
@@ -91,6 +100,8 @@ class World {
     else if (name == "turn") app_.controls().turn(static_cast<int>(value));
     else if (name == "knob") app_.controls().knob(value > 0, sinceFrame() - std::max(0.0, value - 1) / 1000);  // 1 and the milliseconds since
     else if (name == "button") app_.controls().button(value);
+    else if (name == "knock") app_.controls().knock();
+    else if (name == "shake") app_.controls().shake();
     else if (live_) return false;
     else if (name == "clock") clock_ = std::clamp(value, static_cast<double>(kFirst), static_cast<double>(kLast));
     else if (name == "speed") speed_ = std::clamp(value, 0.0, 600.0);
@@ -114,7 +125,7 @@ class World {
   std::string json() {
     const Rotator& r = app_.display().rotator();
     JsonWriter j;
-    j.object().field("mode", app_.modes().menuOpen() ? "MENU" : app_.modes().name()).field("showing", app_.modes().showsFlights()).field("live", live_);
+    j.object().field("mode", app_.modes().menuOpen() ? "MENU" : app_.modes().name()).field("showing", app_.modes().showsFlights()).field("sound", app_.wantsSound()).field("live", live_);
     j.field("clock", now()).field("first", kFirst).field("last", kLast).field("speed", speed_).field("offline", source_.offline).field("planes", source_.planes);
     j.field("index", r.current() ? static_cast<int>(r.index()) : -1).array("playlist");
     for (const Slide& s : r.list()) {
@@ -137,6 +148,13 @@ class World {
     return s;
   }
 
+  // From the computer's microphone, if the page was allowed to use it.
+  void hear(const std::string& bytes) {
+    std::vector<int16_t> samples(bytes.size() / 2);
+    std::memcpy(samples.data(), bytes.data(), samples.size() * 2);
+    app_.hear(samples.data(), samples.size());
+  }
+
   App& app() { return app_; }
   Utc now() const { return static_cast<Utc>(clock_); }
 
@@ -145,7 +163,8 @@ class World {
 
   const bool live_;
   SampleSource source_;
-  HttpQueue web_{fetchWithCurl};
+  HttpQueue web_{live_ ? fetchWithCurl : fetchForSamples};
+
   FileStorage files_;
   LiveSource real_{web_, &files_};
   MemoryStorage memory_;
@@ -216,6 +235,9 @@ std::string respond(std::unique_ptr<World>& world, const std::string& raw, size_
     else ok = world->command(what, std::atof(q.params["value"].c_str()), std::atoi(q.params["id"].c_str()));
     world->step(0);
     if (ok) r = {200, "application/json", world->json()};
+  } else if (q.method == "POST" && q.path == "/sound") {
+    world->hear(raw.substr(headEnd));
+    r = {200, "application/json", "{}"};
   } else if (q.method == "GET" && q.path == "/api/networks") {  // the device will scan for these
     r = {200, "application/json", R"([{"name":"Home","bars":3,"locked":true},{"name":"Home-Guest","bars":3,"locked":false},{"name":"Maple 2.4","bars":2,"locked":true},{"name":"NETGEAR41","bars":1,"locked":true}])"};
   } else if (q.path.compare(0, 5, "/api/") == 0) {

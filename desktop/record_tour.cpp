@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "../test/fixtures/people.h"
+#include "sample_source.h"
 #include "screens.h"
 
 namespace {
@@ -27,6 +27,10 @@ void writeFrame(const Canvas& c) {
 
 int main() {
   int frame = 0;
+  Pilot pilot;
+  SampleSource source;
+  source.setKey("sample");
+  source.lookup("UA2834", "2026-12-26", fixtures::timeAt(kStart));
   for (int s = 0; s < kScreenCount; s++) {
     const Screen screen = static_cast<Screen>(s);
     if (!infoFor(screen).optional) continue;
@@ -36,10 +40,12 @@ int main() {
       const Utc now = fixtures::timeAt(p);
       std::vector<FlightView> v;
       for (const auto& f : fixtures::stories(p)) v.push_back(makeView(fixtures::observe(f, now), now));
+      if ((v[0].day = source.day(v[0].registration, now))) v[0].dayPlace = placeIn(*v[0].day, now);
+      pilot.fly(v[0], 1.0 / kFps);
       Canvas c;
       const auto planes = fixtures::planes();
       ScreenData d;
-      d.flight = &v[0];
+      d.flight = &v[0], d.instruments = &pilot.instruments();
       d.people = v.data(), d.peopleCount = static_cast<int>(v.size());
       d.planes = &planes, d.plane = static_cast<size_t>(t / 3);
       drawScreen(c, screen, d, t);

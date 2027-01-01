@@ -6,6 +6,7 @@
 
 #include "../third_party/qrcodegen.hpp"
 #include "art.h"
+#include "heavens.h"
 #include "tail.gen.h"
 
 using namespace art;
@@ -70,11 +71,6 @@ void fillRegion(Canvas& c, const RouteMap& map, MapPoint seed, Rgb color) {
   }
   if (leaked) return;
   for (size_t i = 0; i < count; i++) c.px(region[i] % Canvas::W, region[i] / Canvas::W, color);
-}
-
-const char* compass(double bearing) {
-  static const char* const names[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-  return names[(roundHalfUp(bearing / 45) % 8 + 8) % 8];
 }
 
 // "1H34", or minutes with the given unit
@@ -204,6 +200,8 @@ const ScreenInfo& infoFor(Screen s) {
       {"map", "Map", "Which state or country they’re over", true},
       {"aircraft", "Aircraft", "What they’re flying in", true},
       {"deck", "Flight deck", "Altitude and speed, once in the air", true},
+      {"cockpit", "Cockpit view", "What the pilots see, once in the air", true},
+      {"day", "This plane’s day", "Everywhere it has flown today, with a FlightAware key", true},
       {"pickup", "Pickup", "When to leave for the airport", true},
       {"everyone", "Everyone", "Up to three people at once", true},
       {"overhead", "Overhead", "Planes near you when nobody’s flying", true},
@@ -226,6 +224,8 @@ void drawScreen(Canvas& c, Screen s, const ScreenData& d, double t) {
     case Screen::Map: if (v && v->map) drawMap(c, *v); break;
     case Screen::Aircraft: if (v) drawAircraft(c, *v, t); break;
     case Screen::Deck: if (v) drawDeck(c, *v); break;
+    case Screen::Cockpit: if (d.instruments) drawCockpit(c, *d.instruments); break;
+    case Screen::Day: if (v) drawDay(c, *v, t); break;
     case Screen::Pickup: if (v) drawPickup(c, *v, t); break;
     case Screen::Everyone: drawEveryone(c, d.people, d.peopleCount); break;
     case Screen::Overhead: if (d.planes) drawOverhead(c, *d.planes, d.plane, d.radiusMi, t, d.planesKnown); break;
@@ -311,8 +311,14 @@ void drawOverhead(Canvas& c, const std::vector<OverheadPlane>& planes, size_t sh
     progressLine(c, 54, 72, 16, .5);
     c.text(kSmall, s.dest, 76, 13, kWhite);
   }
+  if (!s.radio.empty() && std::fmod(t, 6) >= 3) {
+    const std::string plain = "\"" + s.radio + "\"", full = s.heavy ? "\"" + s.radio + " HEAVY\"" : plain;
+    constexpr int kRoom = Canvas::W - 36;
+    const std::string& said = Canvas::textWidth(kSmall, full) <= kRoom ? full : plain;
+    if (Canvas::textWidth(kSmall, said) <= kRoom) return c.text(kSmall, said, 36, 24, kAmber);
+  }
   c.text(kSmall, withCommas(s.altFt) + " FT", 36, 24, kAmber);
-  c.text(kSmall, std::to_string(roundHalfUp(s.distanceMi)) + "MI " + compass(s.bearing), 128, 24, kGreen, Align::Right);
+  c.text(kSmall, std::to_string(roundHalfUp(s.distanceMi)) + "MI " + compassName(s.bearing), 128, 24, kGreen, Align::Right);
 }
 
 void drawMap(Canvas& c, const FlightView& v) {

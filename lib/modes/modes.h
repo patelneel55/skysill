@@ -22,6 +22,7 @@ class Modes {
   bool showsFlights() const { return current_ == 0 && !menu_.open; }
   bool calling() const { return current().calling() && !menu_.open; }
   bool needsClock() const { return current().needsClock() && !menu_.open; }
+  bool wantsSound() const { return current().wantsSound() && !menu_.open; }
   Mode& current() { return *kept_[current_].mode; }
   const Mode& current() const { return *kept_[current_].mode; }
   Mode* find(const std::string& id);  // null if there is none
@@ -33,6 +34,8 @@ class Modes {
   void down(double ago, const ModeContext&);
   void click(const ModeContext&);
   void hold(const ModeContext&);
+  void knock(const ModeContext&);
+  void shake(const ModeContext&);
   void press(const ModeContext&);  // goes back a level, or opens and closes the menu
   void step(double dt, const ModeContext&, bool hidden = false);  // hidden: something else covers it, so games wait
   void draw(Canvas&, const ModeContext&) const;

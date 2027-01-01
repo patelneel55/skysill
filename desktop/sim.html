@@ -41,6 +41,7 @@ table{border-collapse:collapse}th{text-align:left;padding:3px 20px 3px 0}
 <div class="panel"><canvas id="led" width="1536" height="384" role="img" aria-label="Simulated 128 by 32 LED display"></canvas></div>
 <div class="controls"><p><span id="mode"></span> <span class="soft">Press the button for the menu, or hold it for live flights. Drag around the knob to turn it, or tap to click. Hold it still, then turn, for brightness. Keyboard: arrows turn, Enter clicks, Shift and arrows change the brightness.</span></p>
 <div id="top"><button id="button" aria-label="Button: press for the menu, hold for live flights"></button><button id="knob" aria-label="Knob: arrow keys turn it, Enter clicks it"></button></div></div>
+<div class="row" style="margin-bottom:14px"><button data-do="knock">Tap the desk</button><button data-do="shake">Shake it</button><button id="listen" hidden aria-pressed="false">Use this computer’s microphone</button><span class="soft" id="heard" role="status"></span></div>
 <ul class="row" id="list" aria-label="Screens in rotation"></ul>
 
 <div class="cols">
@@ -82,6 +83,7 @@ function list(s) {
 }
 function show(s) {
   state = s;
+  listening(s.sound);
   $('islive').hidden = $('nextlive').hidden = !s.live;
   document.querySelectorAll('[data-sample]').forEach(e => e.hidden = s.live);
   if (s.live) { list(s); return; }
@@ -95,6 +97,30 @@ function show(s) {
   $('offline').setAttribute('aria-pressed', s.offline); $('offline').dataset.value = s.offline ? 0 : 1;
   $('planes').setAttribute('aria-pressed', s.planes); $('planes').dataset.value = s.planes ? 0 : 1;
 }
+// Music plays a made-up song unless someone turns this on. It goes off again when
+// they leave Music, like on the display. The sound stays on this computer.
+let mic = null;
+function listening(wanted) {
+  $('listen').hidden = !wanted;
+  if (!wanted && mic) stopListening();
+  if (!wanted) $('heard').textContent = '';
+}
+function stopListening() {
+  mic.stream.getTracks().forEach(t => t.stop()); mic.audio.close(); mic = null;
+  $('listen').setAttribute('aria-pressed', false);
+}
+$('listen').onclick = async () => {
+  if (mic) return stopListening();
+  $('heard').textContent = '';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
+    const audio = new AudioContext({sampleRate: 16000}), from = audio.createMediaStreamSource(stream), tap = audio.createScriptProcessor(512, 1, 1);
+    tap.onaudioprocess = e => fetch('/sound', {method: 'POST', body: Int16Array.from(e.inputBuffer.getChannelData(0), v => Math.max(-1, Math.min(1, v)) * 32767)}).catch(() => {});
+    from.connect(tap); tap.connect(audio.destination);
+    mic = {stream, audio};
+    $('listen').setAttribute('aria-pressed', true);
+  } catch { $('heard').textContent = 'The browser didn’t allow the microphone, so the made-up song goes on.'; }
+};
 let dragging = false;
 $('time').onpointerdown = () => dragging = true;
 addEventListener('pointerup', () => dragging = false);

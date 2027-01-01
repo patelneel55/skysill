@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Skysill knob and button</title>
-<meta name="claude:search" content="Interactive mock-ups of a walnut desk flight display with a 128 by 32 LED matrix, a rotary knob and one button. Turn, click and hold the on-screen knob to try flight, clock, game and scene modes, including following a plane, a countdown, a sunrise alarm, air traffic control, a route quiz and a window seat view. The button opens a menu with four folders. Yellow airport-sign look with a live LED preview of every feature.">
+<meta name="claude:search" content="Interactive mock-ups of a walnut desk flight display with a 128 by 32 LED matrix, a rotary knob and one button. Turn, click and hold the on-screen knob to try flight, clock, game and scene modes, plus a cockpit view, radio callsigns, a hall of fame, the real moon, planets and constellations, a desk pet, a knob sketchpad and a music visualizer. The button opens a menu with six folders. Yellow airport-sign look with a live LED preview of every feature.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--ink:light-dark(#141414,#f3f3f3);--soft:light-dark(#555,#b9b9b9);--line:light-dark(#d5d5d5,#3a3a3a);--sign:#ffc917}
@@ -58,6 +58,7 @@ main h2{margin-top:0}.set+h2{padding-top:26px;border-top:3px solid var(--ink)}
 .card{display:block;border:0;background:none;padding:0;text-align:left;width:100%}
 .card span{display:block;background:#0b0b0c;border-radius:9px;padding:9px;border:4px solid #6f432a}
 .card strong{display:block;margin-top:10px;font-weight:800;font-size:18px;text-decoration:underline;text-decoration-color:var(--sign);text-decoration-thickness:3px;text-underline-offset:5px}
+.card strong{display:inline-block}.card em{font:600 14px/1 Overpass,Arial,sans-serif;background:var(--sign);color:#141414;border-radius:4px;padding:5px 7px 4px;margin-left:10px}
 .card[aria-current=true] span{border-color:var(--sign)}
 .note{font-size:15px;color:var(--soft)}
 @media(max-width:820px){.desk{grid-template-columns:minmax(0,1fr);gap:22px}#strip{max-width:400px;margin-inline:auto}.cap2,.how{max-width:400px;margin-inline:auto}#desc{min-height:0}.runs{max-width:400px;margin-inline:auto}
@@ -77,8 +78,8 @@ main h2{margin-top:0}.set+h2{padding-top:26px;border-top:3px solid var(--ink)}
 <div><div class="top2"><h2 id="name"></h2><span><button class="sq" id="prev" aria-label="Previous feature">←</button><button class="sq" id="next" aria-label="Next feature">→</button></span></div>
 <p id="desc"></p><div id="acts"></div></div>
 </div></div></header>
-<main><div class="w" id="gal"></div><div class="w"><p class="note">Overhead planes, Maya’s flight and Arjun’s flight are samples. So is the Window seat weather. Clocks and dates are real. Leah’s flight replays UA2834 from Phoenix to Newark, with made-up speed and altitude.</p></div></main>
-<script src="led.js"></script><script src="features.js"></script><script src="features2.js"></script>
+<main><div class="w" id="gal"></div><div class="w"><p class="note">Overhead planes, Maya’s flight and Arjun’s flight are samples. The planes in the radio, cockpit and plane’s day screens, the window seat weather and the space station times are samples too. Clocks, dates, the moon, planets and stars are real, worked out for home. Leah’s flight replays UA2834 from Phoenix to Newark, with made-up speed and altitude.</p></div></main>
+<script src="led.js"></script><script src="features.js"></script><script src="features2.js"></script><script src="sky.js"></script><script src="features3.js"></script><script src="features4.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -142,11 +143,13 @@ const ui=()=>{$('pause').textContent=run?'Pause':'Play'};$('pause').onclick=()=>
 function paint(){show($('led'),()=>{T=t;if(menu!=null)drawMenu(menu,q);else f.draw(s,t);if(bs>q){box(0,20,128,12);text('5x7','BRIGHTNESS',0,23,C.w);for(let i=1;i<=10;i++)box(58+i*6,24,4,5,i*10<=bright?C.a:C.l)}},.12+.88*bright/100);spin()}
 
 // Live previews of every feature
-$('gal').innerHTML=MENU.map(m=>`<h2>${m.n}</h2><div class="set">${m.items.map(([n,id,x])=>`<button class="card" data-id="${id}" data-x="${x??''}"><span><canvas></canvas></span><strong>${n}</strong></button>`).join('')}</div>`).join('');
-const pre={atc:x=>{x.bot=true;F.find(y=>y.id==='atc').click(x)},react:x=>{x.bot=true;x.n=2;F.find(y=>y.id==='react').click(x)},alarm:x=>x.k=.2,timer:x=>{x.run=true;x.left=17},land:x=>{x.st=1;x.bot=true},follow:x=>x.pre=true};
+const NEW=(id,x)=>F.find(f=>f.id===id).nu>=3;
+const SHOWN=MENU.flatMap(m=>m===MENU[0]?[m,{n:'Inside Live flights',items:INSIDE}]:[m]);
+$('gal').innerHTML=SHOWN.map(m=>`<h2>${m.n}</h2><div class="set">${m.items.map(([n,id,x])=>`<button class="card" data-id="${id}" data-x="${x??''}"><span><canvas></canvas></span><strong>${n}</strong>${NEW(id,x)?'<em>New</em>':''}</button>`).join('')}</div>`).join('');
+const pre={cockpit:x=>x.k=.12,radio:x=>x.k=2,fame:x=>x.k=1,pet:x=>x.bot=true,sketch:x=>x.bot=true,station:x=>x.k=0,atc:x=>{x.bot=true;F.find(y=>y.id==='atc').click(x)},react:x=>{x.bot=true;x.n=2;F.find(y=>y.id==='react').click(x)},alarm:x=>x.k=.2,timer:x=>{x.run=true;x.left=17},land:x=>{x.st=1;x.bot=true},follow:x=>x.pre=true};
 const live=[...document.querySelectorAll('.card')].map(c=>{const x=F.find(y=>y.id===c.dataset.id),z=x.make(+c.dataset.x||0);pre[x.id]?.(z);return{c,cv:c.querySelector('canvas'),x,z,t:2,on:false}});
 $('gal').onclick=e=>{const c=e.target.closest('.card');if(c){go(c.dataset.id,+c.dataset.x||0);$('case').scrollIntoView({behavior:calm?'auto':'smooth',block:'center'})}};
-function preview(l,dt){l.t+=dt;l.x.step?.(l.z,dt);if((l.x.id==='land'&&l.z.st===2||l.x.id==='timer'&&l.z.done>4||l.x.over?.(l.z)||l.x.id==='alarm'&&l.z.k>=1)){l.w=(l.w||0)+dt;if(l.w>2.5){l.w=0;l.z=l.x.make();pre[l.x.id](l.z)}}
+function preview(l,dt){l.t+=dt;l.x.step?.(l.z,dt);if((l.x.id==='land'&&l.z.st===2||l.x.id==='timer'&&l.z.done>4||l.x.over?.(l.z)||l.x.id==='alarm'&&l.z.k>=1||l.x.id==='station'&&l.z.k<0)){l.w=(l.w||0)+dt;if(l.w>2.5){l.w=0;l.z=l.x.make();pre[l.x.id](l.z)}}
  show(l.cv,()=>{T=l.t;l.x.draw(l.z,l.t)})}
 const io=new IntersectionObserver(es=>es.forEach(e=>{const l=live.find(l=>l.cv===e.target);l.on=e.isIntersecting;if(l.on)preview(l,.01)}),{rootMargin:'80px'});live.forEach(l=>io.observe(l.cv));
 let acc=0,seen=true;const io2=new IntersectionObserver(e=>seen=e[0].isIntersecting);io2.observe($('led'));

@@ -102,6 +102,13 @@ void Modes::hold(const ModeContext& in) {
   if (!menu_.open) current().hold(in);
 }
 
+void Modes::knock(const ModeContext& in) {
+  if (!menu_.open) current().knock(in);
+}
+void Modes::shake(const ModeContext& in) {
+  if (!menu_.open) current().shake(in);
+}
+
 void Modes::step(double dt, const ModeContext& in, bool hidden) {
   in.random.stir(static_cast<uint32_t>(dt * 1e6));  // so that no two evenings are the same
   if (!reopen_.empty()) reopen(in);

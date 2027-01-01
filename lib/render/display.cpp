@@ -37,7 +37,7 @@ void Display::resume() {
 }
 
 void Display::frame(const DisplayInput& in, double dt, Canvas& c) {
-  rotator_.update(buildPlaylist(active_, alerts_, in.settings, rotator_.cycle(), rotator_.held(), in.following), dt);
+  rotator_.update(buildPlaylist(active_, alerts_, in.settings, rotator_.cycle(), rotator_.held(), in.following ? &in.followed.flight : nullptr), dt);
 
   c.clear();
   const Slide* slide = rotator_.current();
@@ -45,7 +45,7 @@ void Display::frame(const DisplayInput& in, double dt, Canvas& c) {
   const double t = rotator_.screenTime();
   const auto& pool = slide->screen == Screen::Alert ? alerts_ : active_;
   const auto it = std::find_if(pool.begin(), pool.end(), [&](const FlightView& v) { return v.id == slide->flightId; });
-  const FlightView* v = it == pool.end() ? nullptr : &*it;
+  const FlightView* v = slide->flightId == kFollowedId ? &in.followed.flight : it == pool.end() ? nullptr : &*it;
 
   ScreenData d;
   d.flight = v;
@@ -56,12 +56,13 @@ void Display::frame(const DisplayInput& in, double dt, Canvas& c) {
     const int first = slide->page * kPeoplePerPage;
     d.people = &active_[first], d.peopleCount = std::min<int>(kPeoplePerPage, active_.size() - first);
   }
+  if (slide->screen == Screen::Cockpit && v) pilot_.fly(*v, dt), d.instruments = &pilot_.instruments();
   drawScreen(c, slide->screen, d, t);
 
   label_ -= dt;
   if (label_ > 0 && slide->screen != Screen::Alert) {
-    std::string name = rotator_.held() ? upper(infoFor(slide->screen).name) : "AUTOMATIC";
-    if (rotator_.held() && v && active_.size() > 1) name += " " + v->person;
+    std::string name = rotator_.held() ? upper(plain(infoFor(slide->screen).name)) : "AUTOMATIC";
+    if (rotator_.held() && v && active_.size() > 1) name += " " + (v->person.empty() ? v->flightNo : v->person);
     drawScreenName(c, name, rotator_.index(), rotator_.count(), !rotator_.held());
   }
   if (!rotator_.held() && rotator_.count() > 1 && rotator_.elapsed() < kWipeSeconds) drawWipe(c, rotator_.elapsed() / kWipeSeconds);

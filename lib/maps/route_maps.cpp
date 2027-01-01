@@ -135,6 +135,10 @@ std::shared_ptr<const RouteMap> makeRouteMap(const std::string& from, const std:
   for (int i = 0; i < kPath; i++) {
     project(along(i / (kPath - 1.f)), x, y);
     m->path.push_back({x, y});
+    const Vec v = along(std::min(i / (kPath - 1.f), .99f));  // at the end there is no way left to go
+    const float lat = std::asin(std::clamp(v.z, -1.f, 1.f)), lon = std::atan2(v.y, v.x);
+    const float north = dot(vb, {-std::sin(lat) * std::cos(lon), -std::sin(lat) * std::sin(lon), std::cos(lat)});
+    m->course.push_back(std::fmod(std::atan2(dot(vb, {-std::sin(lon), std::cos(lon), 0}), north) / kRad + 360, 360.f));
   }
   for (int i = 0; i < kSamples && frame.names; i++) {
     const float f = (i + .5f) / kSamples;

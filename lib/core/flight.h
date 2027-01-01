@@ -21,6 +21,22 @@ const char* phaseName(Phase);
 // The drawings on the Aircraft screen. Narrow is also for types we do not know.
 enum class AircraftShape { Narrow, NarrowLong, NarrowShort, Wide, Turboprop, RearJet, Jumbo747, A380 };
 
+// Everywhere one aircraft goes in a day.
+struct PlaneLeg {
+  std::string from, to;
+  Utc off = 0, on = 0;            // takeoff and landing, expected until they are known
+  int offMinute = 0, onMinute = 0;  // on the clocks of the two airports
+  int lateMin = 0;
+  double miles = 0;
+  bool left = false, landed = false;
+};
+struct PlaneDay {
+  std::string registration;
+  std::vector<PlaneLeg> legs;  // in order, one or more
+};
+// Where it is: 2.5 is halfway through the third leg, 2 is on the ground before it.
+double placeIn(const PlaneDay&, Utc now);
+
 // What a source of flight data says about one flight.
 struct FlightStatus {
   std::string callsign, registration, type, origin, dest;
@@ -35,6 +51,8 @@ struct FlightStatus {
   Utc updatedAt = 0;          // last successful update, 0 = never
   bool hasLive = false;       // altitude and speed below come from ADS-B
   double liveAltFt = 0, liveSpeedMph = 0;
+  double liveHeading = -1, liveClimbFpm = 0;  // degrees from north, -1 = unknown
+  Utc liveAt = 0;
 };
 
 // The same, and what the user and the app add to it.
@@ -46,6 +64,7 @@ struct TrackedFlight : FlightStatus {
   uint32_t tailColor = 0xff5a4d;
   std::shared_ptr<const Logo> logo;  // null = a plain tail in tailColor
   std::shared_ptr<const RouteMap> map;  // null when the route is unknown
+  std::shared_ptr<const PlaneDay> day;  // null when nobody knows
 };
 
 // Everything the renderer needs, already worked out. Rebuild about once a second.
@@ -59,6 +78,7 @@ struct FlightView {
   bool late = false, stale = false;
   bool estimated = true;      // altitude and speed are not live
   double altFt = 0, speedMph = 0;
+  double heading = 0, climbFpm = 0;
   std::string headline;       // time left, or a status when not in the air
   std::string shortStatus;    // the same for Everyone, 6 characters at most
   std::vector<std::string> details;
@@ -68,6 +88,8 @@ struct FlightView {
   uint32_t tailColor = 0;
   std::shared_ptr<const Logo> logo;
   std::shared_ptr<const RouteMap> map;  // null when the route is unknown
+  std::shared_ptr<const PlaneDay> day;  // null when nobody knows
+  double dayPlace = 0;                  // as from placeIn()
 
   bool landed() const { return progress >= 1; }
   bool airborne() const { return progress > 0 && progress < 1; }
@@ -86,6 +108,8 @@ struct OverheadPlane {
   std::string name, type, origin, dest;  // origin and dest are empty when the route is unknown
   double altFt = 0, distanceMi = 0, bearing = 0;
   std::string callsign = {};  // empty when it does not send one, and then it cannot be followed
+  std::string radio = {};     // what controllers call it, empty when that is unknown
+  bool heavy = false;         // and they add that
 };
 
 // A plane picked from the radar, followed until it lands.

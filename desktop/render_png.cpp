@@ -1,7 +1,7 @@
 // Renders every screen to PNG from fixtures. Usage: render_png <folder>
 #include <iostream>
 
-#include "../test/fixtures/people.h"
+#include "sample_source.h"
 #include "png.h"
 #include "screens.h"
 
@@ -21,6 +21,19 @@ int main(int argc, char** argv) {
   save("map", [&](Canvas& c) { drawMap(c, view(0, .4)); });
   save("aircraft", [&](Canvas& c) { drawAircraft(c, view(0, .4), 2); });
   save("deck", [&](Canvas& c) { drawDeck(c, view(0, .4)); });
+  save("cockpit", [&](Canvas& c) {
+    Pilot pilot;
+    pilot.fly(view(0, .4), 0);
+    drawCockpit(c, pilot.instruments());
+  });
+  save("day", [&](Canvas& c) {
+    SampleSource source;
+    source.setKey("sample");
+    source.lookup("UA2834", "2026-12-26", fixtures::timeAt(.4));
+    FlightView v = view(0, .4);
+    v.day = source.day("N47434", fixtures::timeAt(.4)), v.dayPlace = placeIn(*v.day, fixtures::timeAt(.4));
+    drawDay(c, v, 0);
+  });
   save("pickup", [&](Canvas& c) { drawPickup(c, view(0, .8), 0); });
   save("everyone", [&](Canvas& c) {
     const FlightView all[] = {view(0, .4), view(1, .4), view(2, .4)};

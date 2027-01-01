@@ -34,6 +34,11 @@ void bar(Canvas& c, float x, float y, float w, float h, Rgb color, float alpha) 
   for (int j = 0; j < high; j++) for (int i = 0; i < wide; i++) c.blend(left + i, top + j, color, alpha);
 }
 
+void line(Canvas& c, float x0, float y0, float x1, float y1, Rgb color) {
+  const int n = std::max(1, static_cast<int>(std::ceil(std::max(std::abs(x1 - x0), std::abs(y1 - y0)))));
+  for (int i = 0; i <= n; i++) c.px(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, color);
+}
+
 void disc(Canvas& c, int x, int y, float r, Rgb color, float alpha) {
   const int reach = static_cast<int>(std::ceil(r));
   const float limit = r * r + r * .8f;

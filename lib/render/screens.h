@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "canvas.h"
+#include "cockpit.h"
 #include "flight.h"
 
 struct ScreenInfo {
@@ -30,6 +31,7 @@ struct ScreenData {
   double radiusMi = 10;
   bool planesKnown = true;
   const FollowedPlane* followed = nullptr;
+  const Instruments* instruments = nullptr;  // for Cockpit
 };
 void drawScreen(Canvas&, Screen, const ScreenData&, double t);
 
@@ -37,6 +39,7 @@ void drawFlight(Canvas&, const FlightView&, double t);
 void drawMap(Canvas&, const FlightView&);  // needs v.map
 void drawAircraft(Canvas&, const FlightView&, double t);
 void drawDeck(Canvas&, const FlightView&);
+void drawDay(Canvas&, const FlightView&, double t);  // needs v.day
 void drawPickup(Canvas&, const FlightView&, double t);
 void drawEveryone(Canvas&, const FlightView* people, int count);  // up to 3
 // `shown` is the plane to describe. `known` is false while there is no recent answer.

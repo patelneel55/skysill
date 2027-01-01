@@ -29,6 +29,7 @@ struct Color {  // for mixing. Each part is 0 to 255.
 inline Color mix(const Color& a, const Color& b, float k) { return {a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k}; }
 
 void bar(Canvas&, float x, float y, float w, float h, Rgb, float alpha = 1);
+void line(Canvas&, float x0, float y0, float x1, float y1, Rgb);
 void disc(Canvas&, int x, int y, float r, Rgb, float alpha = 1);
 void bigPlane(Canvas&, int x, int y, Rgb);               // 11 x 9, centered
 enum class Heading { Right, Left, Up, Down };

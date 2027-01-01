@@ -233,6 +233,17 @@ Response App::preview(const Request& r, Utc now) {
   FlightView v = makeView(f, now);
   if (!v.pickup) v.leaveInMin = v.minutesLeft - 45;
 
+  PlaneDay day = {v.registration, {}};
+  const auto addLeg = [&](const std::string& from, const std::string& to, int hour, int late) {
+    PlaneLeg l;
+    l.from = from, l.to = to, l.offMinute = hour * 60, l.onMinute = hour * 60 + 150, l.lateMin = late, l.miles = 1100, l.landed = hour < 9;
+    day.legs.push_back(l);
+  };
+  addLeg("ORD", v.origin, 6, 0), addLeg(v.origin, v.dest, 10, 12), addLeg(v.dest, "BOS", 16, 0);
+  if (!v.day) v.day = std::make_shared<PlaneDay>(day), v.dayPlace = 1 + v.progress;
+  Pilot pilot;
+  pilot.fly(v, 0);
+
   std::vector<FlightView> people;
   for (const auto& x : in_.flights) if (people.size() < 3 && isActive(x, now, state_.settings)) people.push_back(makeView(x, now));
   if (people.size() < 2) {
@@ -244,7 +255,7 @@ Response App::preview(const Request& r, Utc now) {
   const std::vector<OverheadPlane> sample = {{"SKY202", "A320", "BOS", "ORD", 34000, 4.2, 310}, {"SKY303", "737", "JFK", "SEA", 21000, 6.5, 80}};
 
   ScreenData d;
-  d.flight = &v;
+  d.flight = &v, d.instruments = &pilot.instruments();
   d.people = people.data(), d.peopleCount = static_cast<int>(people.size());
   d.planes = in_.overhead.empty() ? &sample : &in_.overhead, d.radiusMi = state_.settings.overheadRadiusMi;
   const auto c = std::make_unique<Canvas>();  // too big for the stack of a small computer's web server

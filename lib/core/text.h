@@ -17,3 +17,9 @@ inline std::string trimmed(const std::string& s) {
 inline bool showable(const std::string& s) {
   return std::all_of(s.begin(), s.end(), [](unsigned char c) { return c >= 32 && c < 127; });
 }
+
+// The panel's letters have only the straight apostrophe.
+inline std::string plain(std::string s) {
+  for (size_t at; (at = s.find("\u2019")) != std::string::npos;) s.replace(at, 3, "'");
+  return s;
+}

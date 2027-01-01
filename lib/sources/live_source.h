@@ -21,6 +21,12 @@ struct Position {
   std::string registration, type;
 };
 
+// Where one aircraft goes today, from FlightAware.
+struct PaidDay {
+  std::shared_ptr<const PlaneDay> known;
+  Utc asked = 0, used = 0;
+};
+
 // Free route lists are often out of date, so a route only counts if the plane
 // is where that route would have it, going the right way.
 bool fits(const Leg&, const Position&);
@@ -37,10 +43,12 @@ class LiveSource : public FlightSource {
   void refresh(const std::string& key, TrackedFlight&, Utc now) override;
   PlaneSighting sight(const std::string& callsign, Utc now) override;
   Overhead overhead(double lat, double lon, double miles, bool wanted, Utc now) override;
+  std::shared_ptr<const PlaneDay> day(const std::string& registration, Utc now) override;
 
   static constexpr int kMonthlyCap = 900;  // of FlightAware's paid lookups
+  static constexpr int kDayCap = 700;      // from here on they are only for flights, not for what else a plane does
   int lookupsThisMonth() const { return paid_; }
-  size_t remembered() const { return tracks_.size() + sightings_.size() + searches_.size() + routes_.size(); }
+  size_t remembered() const { return tracks_.size() + sightings_.size() + searches_.size() + routes_.size() + days_.size(); }
 
  private:
   struct Routes {  // what the free lists say about one callsign
@@ -79,6 +87,8 @@ class LiveSource : public FlightSource {
   Sighting& look(const std::string& callsign, int everySec);
   bool ask(const std::string& url, HttpClient::Done done);  // adsb.fi, false during a pause after errors
 
+  void keepDays();
+
   LookupResult freeLookup(const std::string& flightNo, const std::string& callsign, const std::string& date);
   LookupResult paidLookup(const std::string& flightNo, const std::string& ident, const std::string& date, bool eager);
   void follow(Track&);
@@ -100,6 +110,7 @@ class LiveSource : public FlightSource {
   std::map<std::string, Sighting> sightings_;
   std::map<std::string, Search> searches_;
   std::map<std::string, Track> tracks_;
+  std::map<std::string, PaidDay> days_;  // by registration
   std::vector<Plane> planes_;
   double lat_ = 0, lon_ = 0, miles_ = 0;
   int areaVersion_ = 0;

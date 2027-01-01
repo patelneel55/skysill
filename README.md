@@ -2,7 +2,7 @@
 
 A small LED display for the windowsill that follows the flights your family and friends are on. When nobody is flying, it shows the planes passing over your home.
 
-![Skysill going through its screens: one flight, its map, the aircraft, altitude and speed, a pickup countdown, three people at once, and planes overhead](docs/tour.gif)
+![Skysill going through its screens: one flight, its map, the aircraft, altitude and speed, the view from the cockpit, the plane's day, a pickup countdown, three people at once, and planes overhead](docs/tour.gif)
 
 *Every screen in turn, six seconds each, played at 60 times normal speed. This is the real drawing code with made-up flights.*
 
@@ -18,9 +18,11 @@ It is designed for a 128 × 32 LED panel driven by an ESP32-S3. There is no app 
 | **Map** | The route over state and country borders, with the name of the one below the plane |
 | **Aircraft** | The type, registration and callsign, with a drawing that matches the kind of plane |
 | **Flight deck** | Altitude, speed and the shape of the climb and descent |
+| **Cockpit view** | The pilots' instruments, moving as the plane turns, climbs and descends |
+| **This plane's day** | Everywhere the same plane has been today and goes next. This needs a FlightAware key. |
 | **Pickup** | A countdown to landing and when to leave for the airport |
 | **Everyone** | Up to three people per screen, one line each |
-| **Overhead** | A radar of the planes near you, one at a time, with route, altitude and distance |
+| **Overhead** | A radar of the planes near you, one at a time, with route, altitude and distance, and what it's called on the radio |
 
 If a flight is cancelled or diverted, an alert takes over the display until you press the button. This needs a FlightAware key.
 
@@ -49,14 +51,18 @@ There is one knob, which also clicks, and one button.
 
 | Menu | What's in it |
 |---|---|
-| **Flights** | Live flights, and **Follow a plane**: turn through the planes on the radar and hold the knob on one. It then joins your screens until it lands. |
+| **Flights** | Live flights, and **Follow a plane**: turn through the planes on the radar and hold the knob on one. It then joins your screens until it lands. **Hall of fame** has eight famous aircraft and what they're known for. |
 | **Clocks** | A **desk timer** from 5 to 95 minutes, flown as a flight. A **world clock** for home and the cities people are flying to: click it, then turn, to find a good hour to call. A **countdown** to New Year and to dates you add: hold the knob to add one, and click one to remove it. A **sunrise alarm** that fills the display with dawn over half an hour. |
 | **Games** | **Land the plane**, with the knob as your height. **Guess the tail** and **Guess the route**. **Air traffic control**: clear planes to land without letting two meet or one run dry. A **reaction test** for up to four people. |
 | **Scenes** | Night sky, sunset clouds, a runway at dusk, northern lights, a city at night and a rainy window. Click to show the time. **Window seat** is the view past the wing, with your real weather, sunrise and sunset: turn to look up to a day ahead or back. **Fireworks** go up when you click. |
+| **Sky** | For where you live, tonight: the **Moon**, turn for the nights ahead. The **planets** you can see without a telescope, and the **constellations**, each with when and where to look. The **space station**'s next passes: turn to see the ones after, and click to watch one early. |
+| **Play** | A **desk pet**, a small plane that wants fuel, a wash, a flight and a nap. It grows over the days and never gets hurt or leaves. A **sketchpad**: turn to draw, click to change direction, hold for colors, lifting the pen and erasing, or shake the display to erase. **Music** moves with what the microphones hear: turn for another style, click for other colors. |
+
+Knocking on the desk wakes the pet. The microphones are on only while Music is on the display. What they hear becomes bars right away, and is never recorded, saved or sent.
 
 The timer and the alarm keep going while you do something else, and take over the display when it's time. When the alarm is up, the button snoozes it for nine minutes and a click stops it. It makes no sound.
 
-**It remembers.** After a power cut, Skysill carries on where it was: your flights, including ones already in the air, your settings and location, the FlightAware key, alarms, countdowns, and the clock or scene that was on. A timer that was running, a game in progress and a plane picked from the radar are not kept.
+**It remembers.** After a power cut, Skysill carries on where it was: your flights, including ones already in the air, your settings and location, the FlightAware key, alarms, countdowns, the pet, your sketch, and the clock or scene that was on. A timer that was running, a game in progress and a plane picked from the radar are not kept.
 
 The design these follow is in [`docs/knob`](docs/knob).
 
@@ -79,7 +85,7 @@ You need a C++17 compiler, `make` and `curl`. It has been run on macOS so far.
 make sim
 ```
 
-Then open <http://localhost:8032>. The page shows the display with its knob and button, next to the phone page, starting with live flights. You can switch to sample flights to speed up time, delay, cancel or divert a flight, or go through first-time setup. What the display remembers with live flights is kept in `build/saved`, which can include your location and FlightAware key. Git ignores that folder. Delete it to start afresh. Sample flights and first-time setup save nothing.
+Then open <http://localhost:8032>. The page shows the display with its knob and button, next to the phone page, starting with live flights. You can switch to sample flights to speed up time, delay, cancel or divert a flight, or go through first-time setup. Two buttons stand in for knocking on the desk and shaking the display, and Music can use the computer's microphone if you let it. What the display remembers with live flights is kept in `build/saved`, which can include your location and FlightAware key. Git ignores that folder. Delete it to start afresh. Sample flights and first-time setup save nothing.
 
 | Command | What it does |
 |---|---|
@@ -150,6 +156,9 @@ After that, the display shows a QR code for setting it up from a phone.
 | One click of the knob is one step | Change `kHalfRounds` in [`firmware/knob/main.cpp`](firmware/knob/main.cpp) |
 | Turning clockwise goes forward | Swap the wires on D0 and D1 |
 | Bright scenes don't restart it | Lower `kLedAmps` in [`power.h`](lib/render/power.h) |
+| Knocking on the desk wakes the pet, and footsteps don't | Change `kKnock` in [`motion.h`](lib/core/motion.h) |
+| Shaking it clears a sketch | Lower `kShake` in the same file |
+| Music moves with a song, and rests when it's quiet | Change `kQuietest` in [`sound.cpp`](lib/core/sound.cpp) |
 | About 1,800 frames a minute, and the slowest under 100 ms | Note which screen was up |
 
 ## Where the data comes from
@@ -161,15 +170,19 @@ After that, the display shows a QR code for setting it up from a phone.
 | Schedules, delays, gates and bags | [FlightAware AeroAPI](https://www.flightaware.com/commercial/aeroapi/), optional, with your own key |
 | Drive times | [OSRM](https://project-osrm.org), using © OpenStreetMap contributors |
 | Weather for Window seat | [Open-Meteo](https://open-meteo.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), for non-commercial use |
+| The space station's orbit, once a day | [CelesTrak](https://celestrak.org) |
+| Names on the radio | The FAA's list of [contractions](https://www.faa.gov/air_traffic/publications/atpubs/cnt_html/), and [OpenFlights](https://openflights.org/data.php) |
 | Place search | [Nominatim](https://nominatim.org), using © OpenStreetMap contributors |
 | Borders and airports | [Natural Earth](https://www.naturalearthdata.com), [OurAirports](https://ourairports.com/data/) and [mwgg/Airports](https://github.com/mwgg/Airports) |
 | Airline logos | Google and Aviasales image addresses, which are not official services |
 
 Skysill works without an account. The free route lists are sometimes wrong, so it checks a route against where the plane is and which way it's heading. A FlightAware key adds what only the airline knows: scheduled times, delays, cancellations, gates and baggage belts.
 
+The moon, planets and constellations need no service. Skysill works them out from the time and your location.
+
 ## What's left
 
-- Try it on the real board, and go through [what to check first](#what-to-check-first). So far only the drawing and saving have run, on an emulated ESP32-S3. The panels, the knob and Wi-Fi have not.
+- Try it on the real board, and go through [what to check first](#what-to-check-first). So far only the drawing and saving have run, on an emulated ESP32-S3. The panels, the knob, Wi-Fi, the microphones and the motion sensor have not.
 - Make the maps of real flights outside the drawing loop, if the board shows that one holds up the picture for too long.
 - Consider flash encryption. The FlightAware key and the Wi-Fi password are saved on the board as plain text.
 - Test FlightAware with a real key. It is written from their documentation and tested against sample answers.
@@ -192,7 +205,7 @@ Colors, small pictures and shapes that more than one drawing uses are in [`art.h
 
 ## Adding to the menu
 
-Each thing in the menu is a class with a file of its own, in `lib/modes/` under `flights`, `clocks`, `games` or `scenes`. It says what turning, clicking and holding do, how it changes over time, and how it is drawn. To add one, write its file and give it a line in [`registry.cpp`](lib/modes/registry.cpp). [`mode.h`](lib/modes/mode.h) has everything it can use: the time, the planes overhead, the sun and weather, and saving.
+Each thing in the menu is a class with a file of its own, in `lib/modes/` under `flights`, `clocks`, `games`, `scenes`, `sky` or `play`. It says what turning, clicking and holding do, how it changes over time, and how it is drawn. To add one, write its file and give it a line in [`registry.cpp`](lib/modes/registry.cpp). [`mode.h`](lib/modes/mode.h) has everything it can use: the time, the planes overhead, the sun and weather, where home is, the space station's orbit, sound, knocks and shakes, and saving.
 
 The rules of a game are kept apart from its drawing, so either can change alone. What it asks and how hard it is are tables and settings near the top: airlines in `games/tails.cpp`, routes in `games/routes.cpp`, and `TowerRules` in `games/tower.h`. The guessing games share [`quiz.h`](lib/modes/games/quiz.h), so another one needs only its questions and a picture.
 
@@ -201,13 +214,13 @@ The rules of a game are kept apart from its drawing, so either can change alone.
 | Folder | What's in it |
 |---|---|
 | `lib/` | Everything meant for the device. It doesn't depend on Arduino or the desktop. |
-| `lib/core/` | Flights, settings, the knob, time, and the interfaces that a device fills in: `FlightSource`, `HttpClient` and `Storage` |
+| `lib/core/` | Flights, settings, the knob, time, the sky, sound, movement, and the interfaces that a device fills in: `FlightSource`, `HttpClient` and `Storage` |
 | `lib/maps/` | Airports, time zones and the route maps |
 | `lib/render/` | The drawing kit and the flight screens |
-| `lib/sources/` | The web services: flights, drive times, weather and logos |
+| `lib/sources/` | The web services: flights, drive times, weather, the space station and logos |
 | `lib/modes/` | The menu and everything in it |
 | `lib/app/` | The whole device, and the web API. It may use all of the above, and none of them use it |
-| `firmware/display/` | What the simulator stands in for: the panels, Wi-Fi, the web server and flash memory |
+| `firmware/display/` | What the simulator stands in for: the panels, Wi-Fi, the web server, flash memory, the microphones and the motion sensor |
 | `firmware/knob/` | The program for the small board that reads the knob and button |
 | `data/` | The phone page |
 | `desktop/` | The simulator and the picture and GIF tools |

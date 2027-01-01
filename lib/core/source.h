@@ -34,6 +34,7 @@ struct PlaneSighting {
   bool airborne = false;
   Utc at = 0;  // when it was last heard in the air, 0 = not yet
   double lat = 0, lon = 0, altFt = 0, speedMph = 0;  // from then
+  double heading = -1, climbFpm = 0;
   FlightMatch match;            // its key is empty while the route is unknown
   Utc tookOff = 0, lands = 0;   // estimates, only with a route
 };
@@ -51,6 +52,9 @@ class FlightSource {
   virtual void refresh(const std::string& key, TrackedFlight&, Utc now) = 0;
   // For following a plane from the radar. Free, even with a FlightAware key.
   virtual PlaneSighting sight(const std::string& callsign, Utc now) = 0;
+  // Everywhere a plane goes today, by registration. Null while unknown, and
+  // always without a FlightAware key, because each question costs money.
+  virtual std::shared_ptr<const PlaneDay> day(const std::string& /*registration*/, Utc /*now*/) { return nullptr; }
   // Planes in the air within `miles`. Without `wanted`, nothing new is fetched.
   virtual Overhead overhead(double lat, double lon, double miles, bool wanted, Utc now) = 0;
 };

@@ -7,11 +7,12 @@ LIB = $(patsubst %.cpp,$(B)/%.o,$(wildcard lib/*/*.cpp lib/modes/*/*.cpp))
 PORT ?= 8032
 
 .PHONY: all test approve png gif sim extract maps zones clean
-TESTS = $(B)/test_core $(B)/test_live $(B)/test_app $(B)/test_saving $(B)/test_modes $(B)/test_golden $(B)/test_pictures
+TESTS = $(B)/test_core $(B)/test_sky $(B)/test_live $(B)/test_app $(B)/test_saving $(B)/test_modes $(B)/test_golden $(B)/test_pictures
 all: $(B)/sim $(B)/render_png $(B)/record_tour $(TESTS)
 
 test: $(TESTS)
 	$(B)/test_core
+	$(B)/test_sky
 	$(B)/test_live
 	$(B)/test_app
 	$(B)/test_saving
@@ -56,6 +57,7 @@ $(B)/sim: $(B)/desktop/sim.o $(LIB)
 $(B)/render_png: $(B)/desktop/render_png.o $(B)/desktop/png.o $(LIB)
 $(B)/record_tour: $(B)/desktop/record_tour.o $(LIB)
 $(B)/test_core: $(B)/test/test_core.o $(LIB)
+$(B)/test_sky: $(B)/test/test_sky.o $(LIB)
 $(B)/test_app: $(B)/test/test_app.o $(LIB)
 $(B)/test_saving: $(B)/test/test_saving.o $(LIB)
 $(B)/test_modes: $(B)/test/test_modes.o $(B)/desktop/png.o $(LIB)

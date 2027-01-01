@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "../third_party/ArduinoJson.h"
+#include "dates.h"
 #include "geo.h"
 #include "route_maps.h"
 
@@ -107,6 +108,24 @@ bool readForecast(const std::string& json, Forecast& out) {
   return true;
 }
 
+std::string stationUrl() { return "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=JSON"; }
+
+bool readOrbit(const std::string& json, Orbit& out) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json)) return false;
+  const JsonVariantConst o = doc[0];
+  const std::string epoch = o["EPOCH"] | "";
+  Orbit r;
+  r.epoch = static_cast<double>(readTime(epoch));
+  if (const size_t dot = epoch.find('.'); dot != std::string::npos) r.epoch += std::atof(epoch.c_str() + dot);
+  r.turnsPerDay = o["MEAN_MOTION"] | 0.0, r.oval = o["ECCENTRICITY"] | -1.0, r.tilt = o["INCLINATION"] | 0.0;
+  r.node = o["RA_OF_ASC_NODE"] | 0.0, r.nearest = o["ARG_OF_PERICENTER"] | 0.0, r.along = o["MEAN_ANOMALY"] | 0.0, r.drag = o["BSTAR"] | 0.0;
+  // Anything else is not the station, and the sums would go wrong.
+  if (r.epoch <= 0 || r.turnsPerDay < 14 || r.turnsPerDay > 17 || r.oval < 0 || r.oval > .05 || r.tilt < 45 || r.tilt > 60) return false;
+  out = r;
+  return true;
+}
+
 void WebData::ask(const std::string& what, bool forHome, const std::string& url, Utc now, std::function<void(const std::string&)> use) {
   constexpr int kAgain = 600, kOffline = 30;
   if (!http_) return;
@@ -178,5 +197,13 @@ void WebData::askForecast(Utc now) {
   ask("weather", true, forecastUrl(lat_, lon_), now, [this, now](const std::string& body) {
     Forecast f;
     if (readForecast(body, f)) forecast_ = std::move(f), forecastAt_ = now;
+  });
+}
+
+void WebData::askStation(Utc now) {
+  constexpr Utc kFresh = 86400;
+  if (stationAt_ && now >= stationAt_ && now - stationAt_ < kFresh) return;
+  ask("station", false, stationUrl(), now, [this, now](const std::string& body) {
+    if (readOrbit(body, station_)) stationAt_ = now;
   });
 }

@@ -18,23 +18,32 @@
 #include "clocks/countdown.h"
 #include "clocks/timer.h"
 #include "clocks/world_clock.h"
+#include "flights/fame.h"
 #include "flights/follow.h"
 #include "games/landing.h"
 #include "games/reaction.h"
 #include "games/routes.h"
 #include "games/tails.h"
 #include "games/tower.h"
+#include "play/music.h"
+#include "play/pet.h"
+#include "play/sketch.h"
 #include "registry.h"
 #include "route_maps.h"
 #include "scenes/fireworks.h"
 #include "scenes/scenes.h"
 #include "scenes/window_seat.h"
+#include "screens.h"
+#include "sky/constellations.h"
+#include "sky/moon.h"
+#include "sky/planets.h"
+#include "sky/station.h"
 #include "timezone.h"
 #include "web_data.h"
 
 namespace {
 std::string said(const std::vector<Input>& in) {
-  static const char* const names[] = {"down", "turn", "heldturn", "click", "longhold", "press", "buttonhold"};
+  static const char* const names[] = {"down", "turn", "heldturn", "click", "longhold", "press", "buttonhold", "knock", "shake"};
   std::string s;
   for (const auto& i : in) {
     s += (s.empty() ? "" : " ") + std::string(names[static_cast<int>(i.gesture)]);
@@ -79,6 +88,13 @@ void gestures() {
   CHECK_EQ(wait(c, 1), "buttonhold");
   c.button(false);
   CHECK_EQ(said(c.update(.01)), "");
+  c.knock();
+  CHECK_EQ(said(c.update(.01)), "");  // that was the button, shaking the case
+  wait(c, 1);
+  c.knock(), c.shake();
+  CHECK_EQ(said(c.update(.01)), "knock shake");
+  c.knob(true), c.update(1), c.knock();
+  CHECK_EQ(said(c.update(.01)), "");
 }
 
 void timeZones() {
@@ -118,6 +134,8 @@ struct Bench {
   std::vector<OverheadPlane> planes = fixtures::planes();
   std::vector<ClockCity> cities = {{"HOME", "", 600}, {"BOSTON", "MAYA", 600}, {"TOKYO", "", 0}};
   Forecast forecast;
+  Orbit station;
+  const Sound* sound = nullptr;
   double clock = kSaturday + 13 * 3600 + 900;
   MemoryStorage kept;
   Keeper keeper{&kept};
@@ -125,7 +143,7 @@ struct Bench {
 
   ModeContext in() {
     const auto now = static_cast<int64_t>(clock);
-    return {random, nobody, now, now, 0, planes, true, 10, nullptr, cities, {}, forecast};
+    return {random, nobody, now, now, 0, planes, true, 10, nullptr, cities, {}, forecast, {40.71, -74.01, true}, station.known() ? &station : nullptr, sound};
   }
   template <class T> T& as(const char* id) { return static_cast<T&>(*modes.find(id)); }
   bool is(const std::string& id) { return id == modes.id(); }
@@ -168,8 +186,9 @@ void menu() {
   b.open("scenes", kRunwayAtDusk);
   b.press();
   CHECK_EQ(b.modes.menu().folder, 3);
-  b.turn(5);
-  CHECK_EQ(b.modes.menu().folder, 3);  // stops at the end
+  b.turn(9);
+  CHECK_EQ(b.modes.menu().folder, static_cast<int>(menuFolders().size()) - 1);  // stops at the end
+  b.turn(-2);
   b.click();
   CHECK_EQ(b.modes.menu().item, 2);
   b.press();
@@ -565,6 +584,240 @@ void fireworks() {
   CHECK(shells.empty());
 }
 
+/* ---- the sky ---- */
+
+void theSky() {
+  Bench b;
+  b.open("moon");
+  b.run(1);
+  const Canvas tonight = b.look();
+  b.turn(3), b.run(2);
+  CHECK(!same(b.look(), tonight));
+  b.turn(-99);
+  CHECK_EQ(static_cast<MoonMode&>(b.modes.current()).ahead(), 0);  // not back in time
+  b.turn(99);
+  CHECK_EQ(static_cast<MoonMode&>(b.modes.current()).ahead(), MoonMode::kFurthest);
+  b.click();
+  CHECK_EQ(static_cast<MoonMode&>(b.modes.current()).ahead(), 0);
+
+  b.open("constellations");
+  b.run(.1);
+  const auto& found = b.as<ConstellationsMode>("constellations").found();
+  CHECK(found.size() > 3 && found.size() <= kConstellations.size());
+  for (size_t i = 1; i < found.size(); i++) CHECK(found[i].viewing.from >= found[i - 1].viewing.from);
+  for (const Constellation& k : kConstellations) {
+    CHECK(Canvas::textWidth(kSmall, k.name) <= 68);
+    for (const auto& [from, to] : k.lines) CHECK(from < static_cast<int>(k.stars.size()) && to < static_cast<int>(k.stars.size()));
+  }
+  std::set<std::vector<uint8_t>> seen;
+  for (size_t i = 0; i < found.size(); i++) {
+    b.run(3), b.turn(1);
+    const Canvas c = b.look();
+    seen.insert({c.data(), c.data() + Canvas::kBytes});
+  }
+  CHECK_EQ(seen.size(), found.size());
+}
+
+void spaceStation() {
+  Bench b;
+  StationMode& s = b.as<StationMode>("station");
+  b.open("station"), b.run(.1);
+  const Canvas unknown = b.look();
+  b.station.epoch = b.clock - 3000, b.station.turnsPerDay = 15.49539, b.station.oval = .0005, b.station.tilt = 51.63;
+  b.station.node = 123.4567, b.station.nearest = 222.3, b.station.along = 137.7;
+  b.run(.1);
+  CHECK(!same(b.look(), unknown));
+  b.run(60, .05);
+  CHECK(!s.passes().empty());
+  const Pass next = s.passes().at(0);
+  CHECK(next.from > b.clock);
+  const Canvas waiting = b.look();
+  b.click(), b.run(4);
+  CHECK(!same(b.look(), waiting));  // played early
+  b.run(8);
+
+  b.clock = static_cast<double>(next.from) + 30;  // and now it is really there
+  b.run(.1);
+  const Canvas first = b.look();
+  b.run(20);
+  CHECK(!same(b.look(), first));
+  b.clock = static_cast<double>(next.to) + 60;
+  b.run(60, .05);
+  CHECK(!s.passes().empty() && s.passes()[0].from > next.to);
+
+  b.clock += 20 * 86400;  // offline for weeks
+  b.run(.1);
+  CHECK(s.passes().empty());
+  CHECK(!same(b.look(), unknown));
+}
+
+/* ---- things to play with ---- */
+
+void pet() {
+  Bench b;
+  PetMode& p = b.as<PetMode>("pet");
+  const auto see = [&] { return p.view(static_cast<Utc>(b.clock)); };
+  b.open("pet"), b.run(.1);
+  const float fuel = see().level[0];
+  b.click(), b.run(1);
+  CHECK_EQ(see().doing, 0);
+  b.turn(1), b.click();  // one thing at a time
+  CHECK_EQ(see().doing, 0);
+  b.run(2);
+  CHECK(see().doing < 0 && see().level[0] > fuel + .4f);
+
+  // A day later it wants something again, but it is fine.
+  b.clock += 86400;
+  CHECK(see().level[0] < .5f && see().level[0] > .2f);
+  b.clock += 30 * 86400;
+  for (const float v : see().level) CHECK(v >= .04f && v < .1f);  // it never gets worse than this
+
+  // Nothing is written while nobody does anything.
+  const std::string before = p.saved();
+  b.run(5);
+  CHECK_EQ(p.saved(), before);
+
+  // Clicking all afternoon does not raise it any faster.
+  const auto care = [&] {
+    for (int i = 0; i < 3; i++) b.turn(i - see().choice), b.click(), b.run(3, .1);
+  };
+  for (int i = 0; i < 10; i++) care();
+  CHECK_EQ(see().stage, 0);
+  int days = 0;
+  for (; see().stage < 3 && days < 60; days++) b.clock += 86400, care();
+  CHECK(days >= 10 && days <= 20);
+
+  Bench again;
+  PetMode& q = again.as<PetMode>("pet");
+  q.restore(p.saved());
+  again.clock = b.clock;
+  CHECK_EQ(q.view(static_cast<Utc>(b.clock)).stage, 3);
+  CHECK(std::abs(q.view(static_cast<Utc>(b.clock)).level[1] - see().level[1]) < .01f);
+  for (const char* bad : {"", "x", "1 2 3", "-5 99999 4 4 -1 999 9 9"}) {
+    q.restore(bad);
+    const PetView v = q.view(static_cast<Utc>(b.clock));
+    for (const float l : v.level) CHECK(l >= 0 && l <= 1);
+    CHECK(v.stage >= 0 && v.stage < kPetStageCount);
+  }
+
+  // Naps go on behind other screens, and a knock on the desk ends them.
+  b.turn(3 - see().choice), b.click(), b.run(1);
+  CHECK(see().napping);
+  b.modes.knock(b.in());
+  CHECK(!see().napping && see().hop > 0);
+  b.click(), b.open("moon");
+  b.run(200, .25);
+  CHECK(!see().napping && see().level[3] > .95f);
+}
+
+void sketching() {
+  Bench b;
+  SketchMode& s = b.as<SketchMode>("sketch");
+  b.open("sketch");
+  CHECK(s.saved().empty());
+  b.turn(5);
+  for (int x = 30; x <= 40; x++) CHECK_EQ(s.sketch().at(x, 16), 1);
+  b.click(), b.click(), b.turn(99);  // down, and it stops at the edge
+  CHECK_EQ(s.pen().x, 40);
+  CHECK_EQ(s.pen().y, 31);
+  b.hold(), b.turn(3), b.click();  // green
+  CHECK_EQ(s.pen().ink, 3);
+  b.click(), b.turn(1);
+  CHECK_EQ(s.sketch().at(42, 29), 4);
+  b.hold(), b.turn(3), b.click();  // lifted
+  CHECK(s.pen().lifted);
+  const std::string drawn = s.sketch().text();
+  b.turn(3);
+  CHECK_EQ(s.sketch().text(), drawn);
+  CHECK_EQ(drawn.size(), size_t{2048});
+
+  CHECK(s.saved().empty());  // still at it
+  b.run(5);
+  CHECK(s.saved().size() > 2048 && s.saved().size() < 4000);
+  Bench again;
+  SketchMode& t = again.as<SketchMode>("sketch");
+  t.restore(s.saved());
+  CHECK_EQ(t.sketch().text(), drawn);
+  CHECK(t.pen().x == s.pen().x && t.pen().y == s.pen().y && t.pen().lifted);
+  for (const char* bad : {"", "-", "1 2", "500 2 0 0 0 -", "1 2 0 9 0 -", "1 2 0 0 0 zzz"}) t.restore(bad);
+  CHECK_EQ(t.sketch().text(), drawn);
+  Sketch broken;
+  CHECK(!broken.read(std::string(2048, 'o')) && broken.empty());  // ink number seven
+
+  b.hold();
+  CHECK(!same(b.look(), again.look()));
+  b.press();  // only closes the tools
+  CHECK(!b.modes.menuOpen());
+  b.modes.shake(b.in());
+  b.run(.5), b.turn(1), b.run(.6);
+  CHECK(s.sketch().empty());
+  b.hold(), b.turn(1), b.click(), b.click();  // the pen goes down again, then erase with nothing there
+  b.turn(2), b.hold(), b.turn(7), b.click(), b.run(1.1);
+  CHECK(s.sketch().empty());
+}
+
+void music() {
+  Bench b;
+  b.open("music");
+  CHECK(b.modes.wantsSound());
+  b.press();
+  CHECK(!b.modes.wantsSound());  // not behind the menu either
+  b.press();
+  b.run(.5);
+  const Canvas song = b.look();
+  b.run(.3);
+  CHECK(!same(b.look(), song));
+  Sound silence;
+  b.sound = &silence;
+  b.run(6);
+  const Canvas quiet = b.look();
+  Sound loud = silence;
+  loud.level[5] = 1;
+  b.sound = &loud;
+  b.run(.1);
+  CHECK(!same(b.look(), quiet));
+  b.turn(2), b.click();
+  CHECK_EQ(b.modes.current().saved(), "21");
+  CHECK(std::abs(loud.at(5 / 31.f) - 1) < 1e-4 && loud.at(1) == 0 && std::abs(loud.at(5.5f / 31) - .5f) < 1e-4);
+}
+
+void fame() {
+  for (const Legend& l : kLegends) {
+    for (const char* fact : l.facts) CHECK(Canvas::textWidth(kSmall, fact) <= 128);
+    CHECK(Canvas::textWidth(*l.second ? kSmall : kMedium, l.name) <= 61);
+    Canvas c, far;
+    drawLegend(c, l, 0, 3, 1), drawLegend(far, l, 0, 0, 1);
+    CHECK(!same(c, far));
+  }
+}
+
+/* ---- the cockpit ---- */
+
+void flying() {
+  Pilot p;
+  FlightView v;
+  v.id = 1, v.speedMph = 540, v.altFt = 35000, v.heading = 350;
+  p.fly(v, .03);
+  CHECK(std::abs(p.instruments().knots - 469) < 1 && std::abs(p.instruments().bank) < .1f);
+  CHECK(p.instruments().pitch > 1 && p.instruments().pitch < 4);
+  v.heading = 20;  // to the right, past north
+  float most = 0;
+  for (int i = 0; i < 60 * 30; i++) {
+    p.fly(v, 1 / 30.0);
+    most = std::max(most, p.instruments().bank);
+    CHECK(p.instruments().bank > -3);
+  }
+  CHECK(most > 12 && most <= 25);
+  CHECK(std::abs(std::remainder(p.instruments().heading - 20, 360)) < 1 && std::abs(p.instruments().bank) < 1);
+  v.climbFpm = -2000, v.altFt = 33000;
+  for (int i = 0; i < 300; i++) p.fly(v, 1 / 30.0);
+  CHECK(p.instruments().pitch < 0 && p.instruments().climb < -.7f);
+  v.id = 2, v.heading = 200, v.altFt = 4000, v.speedMph = 180, v.climbFpm = 1800;
+  p.fly(v, 1 / 30.0);  // another flight is not a turn
+  CHECK_EQ(p.instruments().heading, 200.f);
+  CHECK(p.instruments().bank == 0 && p.instruments().pitch > 8);
+}
+
 /* ---- the whole device ---- */
 
 struct Device {
@@ -694,8 +947,8 @@ void following() {
   // It joins the screens, also when someone is flying.
   d.app.controls().button(true), d.run(.6), d.app.controls().button(false), d.run(.1);
   CHECK(std::string(d.app.modes().id()) == "live");
-  CHECK_EQ(d.screens(), size_t{2});
-  CHECK(d.screen() == Screen::Following || d.screen() == Screen::Overhead);
+  CHECK_EQ(d.screens(), size_t{4});  // with its cockpit and its day
+  CHECK(d.screen() != Screen::Flight);
   d.add("LEAH", "UA2834");
   d.run(.1);
   const auto& list = d.app.display().rotator().list();
@@ -784,11 +1037,69 @@ int airlineNamed(const std::string& name) {
   return -1;
 }
 
+// The third and fourth rounds of the design.
+PlaneDay sampleDay(int which) {
+  const auto leg = [](const char* from, const char* to, int off, int on, int late, double miles) {
+    PlaneLeg l;
+    l.from = from, l.to = to, l.offMinute = off, l.onMinute = on, l.lateMin = late, l.miles = miles;
+    return l;
+  };
+  if (which == 0) return {"N47434", {leg("DEN", "SFO", 372, 531, 0, 967), leg("SFO", "PHX", 603, 718, 8, 651), leg("PHX", "EWR", 783, 1018, -20, 2133)}};
+  if (which == 1) return {"N301DV", {leg("MCO", "ATL", 365, 448, 0, 404), leg("ATL", "MSP", 512, 668, 14, 907), leg("MSP", "LGA", 745, 905, 6, 1020), leg("LGA", "ATL", 985, 1135, 0, 762)}};
+  return {"N263AK", {leg("ANC", "SEA", 342, 546, 0, 1448), leg("SEA", "SAN", 588, 740, 18, 1050), leg("SAN", "SEA", 795, 965, 32, 1050), leg("SEA", "BOS", 1010, 1323, 25, 2496)}};
+}
+
+bool drawNewer(Canvas& c, const std::string& screen, float t, const std::array<float, 4>& n, const std::vector<float>& more) {
+  const int first = static_cast<int>(n[0]), second = static_cast<int>(n[1]), third = static_cast<int>(n[2]);
+  const auto viewing = [&] { return Viewing{second > 0, second == 2, 0, {n[3], more.at(0)}}; };
+  if (screen == "moon") {
+    const int64_t day = kSaturday / 86400 + first;
+    drawMoon(c, {n[1], third, first ? std::string(weekdayText(day)) + " " + dateText(day) : "TONIGHT"}, t);
+  } else if (screen == "planet") {
+    drawPlanet(c, static_cast<Planet>(first), viewing(), third, t);
+  } else if (screen == "stars") {
+    drawConstellation(c, first, viewing(), third, more.at(1), t);
+  } else if (screen == "pass") {
+    static const Pass passes[] = {{134 * 60, 0, {0, 315}, {0, 135}, 71}, {231 * 60, 0, {0, 270}, {0, 180}, 34}, {1562 * 60, 0, {0, 225}, {0, 45}, 58}};
+    if (n[1] < 0) drawStationPass(c, passes[first], first, 3, 0, t);
+    else drawStationFlight(c, passes[first], n[1], t);
+  } else if (screen == "pet" || screen == "petnap") {
+    drawPetRoom(c, {{more.at(3), more.at(4), more.at(5), more.at(6)}, first, second, third, n[3], more.at(0), more.at(1), more.at(2) > 0}, t);
+  } else if (screen == "sketch") {
+    Sketch s;
+    for (int i = 0; i < first; i++) s.put(i * 2 % 128, i * 7 % 32, i % 6 + 1);
+    const auto extra = [&](size_t i) { return i < more.size() ? more[i] : 0; };
+    drawSketch(c, s, {40, 12, third, static_cast<int>(extra(0)), n[3] > 0}, second, extra(1), extra(2), t);
+  } else if (screen == "music") {
+    const Sound s = madeUpSong(t);
+    Peaks peaks;
+    for (size_t i = 0; i < peaks.size(); i++) peaks[i] = std::min(1.f, s.level[i] + .1f);
+    drawMusic(c, static_cast<MusicLook>(first), second, s, peaks, t);
+  } else if (screen == "fame") {
+    drawLegend(c, kLegends[first], second, n[2], t);
+  } else if (screen == "cockpit") {
+    drawCockpit(c, {n[0], n[1], n[2], -n[3], more.at(0), more.at(1)});
+  } else if (screen == "day") {
+    FlightView v;
+    v.day = std::make_shared<PlaneDay>(sampleDay(first));
+    auto day = sampleDay(first);
+    for (size_t i = 0; i < day.legs.size(); i++) day.legs[i].landed = static_cast<float>(i + 1) <= n[2];
+    const PlaneLeg& mine = day.legs[first == 2 ? 3 : 2];
+    v.origin = mine.from, v.dest = mine.to, v.dayPlace = n[2];
+    v.person = first == 0 ? "LEAH" : first == 2 ? "MAYA" : "", v.flightNo = "DL1187";
+    v.day = std::make_shared<PlaneDay>(day);
+    drawDay(c, v, t);
+  } else {
+    return false;
+  }
+  return true;
+}
+
 void golden(const std::string& dir, const std::string& out) {
   std::ifstream index(dir + "/cases.txt");
   std::string line;
   int cases = 0, exact = 0;
-  static const std::set<std::string> blended = {"scene", "window", "fire", "firecolor"};
+  static const std::set<std::string> blended = {"scene", "window", "fire", "firecolor", "moon", "planet", "stars", "pass", "sketch", "music", "pet", "cockpit"};
   while (std::getline(index, line)) {
     if (line.empty() || line[0] == '#') continue;
     std::istringstream in(line);
@@ -871,14 +1182,16 @@ void golden(const std::string& dir, const std::string& out) {
       drawFireworks(c, {}, time);
       drawShellColor(c, n);
     } else {
-      CHECK(!"unknown screen");
+      std::vector<float> more;
+      for (float v; in >> v;) more.push_back(v);
+      CHECK(drawNewer(c, screen, time, {static_cast<float>(a), static_cast<float>(b), static_cast<float>(d), static_cast<float>(e)}, more));
     }
 
     const std::string picture = readPicture(dir + "/" + file);
     CHECK(!picture.empty());
     if (picture.empty()) continue;
     const uint8_t* want = pixelsOf(picture);
-    const int allowed = screen == "dawn" ? 7 : blended.count(screen) ? 3 : 0;  // layers that each round
+    const int allowed = screen == "petnap" ? 24 : screen == "dawn" ? 7 : blended.count(screen) ? 3 : 0;  // layers that each round
     int most = 0, wrong = 0, moved = 0;  // moved: dots that landed one over, where rounding was close
     double sum = 0;
     for (size_t i = 0; i < Canvas::kBytes; i++) {
@@ -926,6 +1239,13 @@ int main(int argc, char** argv) {
   clocks();
   stillSmooth();
   waking();
+  theSky();
+  spaceStation();
+  pet();
+  sketching();
+  music();
+  fame();
+  flying();
   golden(argv[1], argv[2]);
   std::cout << "modes: " << (failures ? "FAILED" : "all passed") << "\n";
   return failures != 0;

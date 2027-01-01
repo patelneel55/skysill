@@ -10,7 +10,10 @@
 
 #include "../test/fixtures/people.h"
 #include "dates.h"
+#include "geo.h"
+#include "route_maps.h"
 #include "source.h"
+#include "timezone.h"
 
 class SampleSource : public FlightSource {
  public:
@@ -37,7 +40,7 @@ class SampleSource : public FlightSource {
   Overhead overhead(double, double, double miles, bool, Utc) override {
     Overhead up{!offline, {}};
     if (planes && !offline)
-      for (const auto& p : fixtures::planes()) if (p.distanceMi <= miles) up.planes.push_back(p), up.planes.back().callsign = p.name;
+      for (const auto& p : fixtures::planes()) if (p.distanceMi <= miles) up.planes.push_back(p), up.planes.back().callsign = p.name, sayOn(up.planes.back());
     return up;
   }
 
@@ -57,6 +60,7 @@ class SampleSource : public FlightSource {
       out.tookOff = since - 70 * 60, out.lands = since + 60 * 60;
       out.airborne = now < out.lands;
       out.at = std::min(now, out.lands);
+      out.heading = p.bearing;
       const double miles = p.distanceMi + static_cast<double>(out.at - since) / 3600 * 420, b = p.bearing * 3.14159265 / 180;
       out.lat = 40.744 + miles * std::cos(b) / 69, out.lon = -74.032 + miles * std::sin(b) / 52.4;
       out.altFt = p.altFt, out.speedMph = 420;
@@ -107,6 +111,10 @@ class SampleSource : public FlightSource {
     if (f.hasLive) {
       const double progress = static_cast<double>(now - f.actDep) / (f.estArr - f.actDep);
       f.liveAltFt = estimatedAltitude(progress);
+      const double minutes = (f.estArr - f.actDep) / 60.0;
+      f.liveClimbFpm = estimatedAltitude(progress + .5 / minutes) - estimatedAltitude(progress - .5 / minutes);
+      f.liveHeading = f.map ? std::fmod(f.map->courseAt(progress) + 12 * std::sin(static_cast<double>(now) / 400) + 360, 360) : 90;
+      f.liveAt = now;
       f.liveSpeedMph = 160 + 405 * std::min(1.0, f.liveAltFt / 33000);
       f.type = s.type, f.shape = s.shape, f.registration = s.registration;
     }
@@ -118,6 +126,32 @@ class SampleSource : public FlightSource {
     }
   }
 
+  // Its own flight, with one before it and one after.
+  std::shared_ptr<const PlaneDay> day(const std::string& registration, Utc now) override {
+    if (!hasKey_ || offline) return nullptr;
+    for (const auto& [key, f] : live_) {
+      if (f.registration != registration || f.cancelled) continue;
+      const auto leg = [&](const std::string& from, const std::string& to, Utc off, int minutes, int late) {
+        PlaneLeg l;
+        l.from = from, l.to = to, l.off = off, l.on = off + minutes * 60, l.lateMin = late;
+        const auto minuteAt = [](const std::string& airport, Utc t) { return static_cast<int>((t + utcOffset(zoneRule(zone(airport)), t)) % 86400 / 60); };
+        l.offMinute = minuteAt(from, l.off), l.onMinute = minuteAt(to, l.on);
+        Airport a, b;
+        if (findAirport(from, a) && findAirport(to, b)) l.miles = milesBetween(a.lat, a.lon, b.lat, b.lon);
+        l.left = now >= l.off, l.landed = now >= l.on;
+        return l;
+      };
+      auto d = std::make_shared<PlaneDay>();
+      d->registration = registration;
+      const int minutes = static_cast<int>((f.actArr - f.actDep) / 60), late = static_cast<int>((f.estArr - f.schedArr) / 60);
+      if (minutes < 480) d->legs.push_back(leg("DEN", f.origin, f.actDep - 170 * 60, 115, 8));
+      d->legs.push_back(leg(f.origin, f.dest, f.actDep, minutes, late));
+      if (minutes < 480) d->legs.push_back(leg(f.dest, "ORD", f.actArr + 75 * 60, 150, 0));
+      return d;
+    }
+    return nullptr;
+  }
+
   TrackedFlight* story(const std::string& key) {
     const auto it = live_.find(key);
     return it == live_.end() ? nullptr : &it->second;
@@ -126,6 +160,12 @@ class SampleSource : public FlightSource {
   bool offline = false, planes = true;
 
  private:
+  static void sayOn(OverheadPlane& p) {
+    static const std::map<std::string, std::string> names = {{"DL", "DELTA"}, {"B6", "JETBLUE"}, {"LH", "LUFTHANSA"}, {"FX", "FEDEX"}};
+    const auto it = names.find(p.name.substr(0, 2));
+    if (it != names.end()) p.radio = it->second + " " + p.name.substr(2), p.heavy = p.type == "A350" || p.type == "767F";
+  }
+
   static std::string zone(const std::string& code) {
     static const std::map<std::string, std::string> zones = {
         {"PHX", "America/Phoenix"}, {"SEA", "America/Los_Angeles"}, {"LAX", "America/Los_Angeles"}, {"LHR", "Europe/London"},

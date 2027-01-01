@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <cmath>
+#include <functional>
 #include <set>
 
 #include "check.h"
@@ -6,9 +8,11 @@
 #include "fixtures/people.h"
 #include "form.h"
 #include "knob_link.h"
+#include "motion.h"
 #include "power.h"
 #include "route_maps.h"
 #include "screens.h"
+#include "text.h"
 
 using namespace fixtures;
 
@@ -78,8 +82,8 @@ void activeWindow() {
 void playlists() {
   Settings s;
   CHECK_EQ(names(buildPlaylist({}, {}, s)), "overhead");
-  CHECK_EQ(names(buildPlaylist(people(1), {}, s)), "flight1 map1 aircraft1 deck1");
-  CHECK_EQ(names(buildPlaylist(people(1, .7), {}, s)), "flight1 map1 aircraft1 deck1 pickup1");
+  CHECK_EQ(names(buildPlaylist(people(1), {}, s)), "flight1 map1 aircraft1 deck1 cockpit1");
+  CHECK_EQ(names(buildPlaylist(people(1, .7), {}, s)), "flight1 map1 aircraft1 deck1 cockpit1 pickup1");
   CHECK_EQ(names(buildPlaylist(people(2), {}, s)), "everyone flight1 map1 flight2 aircraft2");
   CHECK_EQ(names(buildPlaylist(people(3), {}, s, 1)), "everyone flight1 aircraft1 flight2 deck2 flight3 deck3");
   CHECK_EQ(names(buildPlaylist(people(4), {}, s)), "everyone everyone flight1 map1 flight2 aircraft2 flight3 aircraft3 flight4 map4");
@@ -88,12 +92,12 @@ void playlists() {
 
   // Two people: the pickup joins only for the one being picked up, and the flight
   // deck waits for takeoff.
-  CHECK_EQ(names(buildPlaylist(people(2, .7), {}, s, 2)), "everyone flight1 deck1 pickup1 flight2 aircraft2");
+  CHECK_EQ(names(buildPlaylist(people(2, .7), {}, s, 2)), "everyone flight1 deck1 pickup1 flight2 cockpit2");
   CHECK_EQ(names(buildPlaylist(people(1, 0), {}, s)), "flight1 map1 aircraft1");
 
   auto noDrive = people(1, .7);
   noDrive[0].pickup = false;
-  CHECK_EQ(names(buildPlaylist(noDrive, {}, s)), "flight1 map1 aircraft1 deck1");
+  CHECK_EQ(names(buildPlaylist(noDrive, {}, s)), "flight1 map1 aircraft1 deck1 cockpit1");
   s.disabledScreens = ~0u;
   CHECK_EQ(names(buildPlaylist({}, {}, s)), "");
   CHECK_EQ(names(buildPlaylist(people(1), {}, s)), "flight1");
@@ -168,7 +172,7 @@ void extrasTakeTurns() {
     r.update(buildPlaylist(people(2), {}, s, r.cycle()), .1);
     seen.insert(r.current()->screen);
   }
-  CHECK_EQ(seen.size(), size_t{5});
+  CHECK_EQ(seen.size(), size_t{6});
 }
 
 // One plane at a time, for as long as the setting says, whatever comes and goes.
@@ -319,7 +323,46 @@ void forms() {
 }
 }  // namespace
 
+// Made-up movements, five hundred measurements a second, lying at an angle.
+void feeling() {
+  struct Case {
+    Motion motion;
+    unsigned seed = 7;
+    int knocks = 0, shakes = 0;
+    void feel(double seconds, const std::function<double(double)>& push) {
+      for (double t = 0; t < seconds; t += .004) {
+        const float p = static_cast<float>(push(t)), hum = (static_cast<float>((seed = seed * 1103515245 + 12345) >> 16 & 255) / 255 - .5f) * .01f;
+        const Motion::Felt f = motion.feel(.17f + p * .3f + hum, p * .2f, .985f + p, .004f);
+        knocks += f == Motion::Felt::Knock, shakes += f == Motion::Felt::Shake;
+      }
+    }
+  } c;
+  const auto still = [](double) { return 0.0; };
+  const auto knock = [](double t) { return .6 * std::exp(-t / .015) * std::sin(t * 2 * M_PI * 90); };
+  c.feel(5, still);
+  CHECK_EQ(c.knocks + c.shakes, 0);
+  c.feel(1, knock), c.feel(1, knock);
+  CHECK_EQ(c.knocks, 2);
+  c.feel(.12, knock), c.feel(1, knock);  // knock-knock
+  CHECK_EQ(c.knocks, 3);
+  CHECK_EQ(c.shakes, 0);
+  c.feel(1.5, [](double t) { return 1.2 * std::sin(t * 2 * M_PI * 4); });
+  c.feel(1, still);
+  CHECK_EQ(c.shakes, 1);
+  CHECK_EQ(c.knocks, 3);
+  c.feel(2, [](double t) { return .25 * std::sin(t * 2 * M_PI * .8); });  // somebody carries it
+  c.feel(2, still);
+  c.feel(.5, [](double t) { return 1.2 * std::sin(t * 2 * M_PI * 1.0) * (t < .25); });  // put down hard
+  c.feel(2, still);
+  CHECK_EQ(c.shakes, 1);
+  CHECK_EQ(c.knocks, 3);
+  c.feel(1, [](double t) { return 1.5 * std::sin(t * 2 * M_PI * 5); });
+  CHECK_EQ(c.shakes, 2);
+  CHECK_EQ(plain("This plane\u2019s day"), "This plane's day");
+}
+
 int main() {
+  feeling();
   phases();
   activeWindow();
   playlists();

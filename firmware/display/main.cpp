@@ -11,6 +11,8 @@
 #include "flash_storage.h"
 #include "knob.h"
 #include "live_source.h"
+#include "microphone.h"
+#include "motion_sensor.h"
 #include "network.h"
 #include "panel.h"
 #include "web_server.h"
@@ -32,6 +34,8 @@ struct Skysill {
 FlashStorage flash;
 Panel panel;
 Knob knob;
+MotionSensor motion;
+Microphone microphone;
 Network network;
 WebServer server;
 Canvas canvas;
@@ -62,6 +66,7 @@ void setup() {
   if (!panel.begin()) Serial.println("The panels did not start: not enough memory.");
   if (!flash.begin()) Serial.println("Nothing will be remembered: the flash memory did not open.");
   knob.begin();
+  if (!motion.begin()) Serial.println("No motion sensor, so no knocking or shaking.");
   network.begin();
 
   auto threads = esp_pthread_get_default_config();  // for the one that makes web requests
@@ -85,10 +90,12 @@ void loop() {
   server.answer(app, now);
   server.captive(network.step(app));
   knob.report(app.controls());
+  motion.report(app.controls());
   const double held = knob.bothHeld();
   if (!held) asked = 0;
   if (asked == 0 && held > kNewWifiSeconds) asked = 1, app.askForWifi(Network::newPassword());
   if (asked == 1 && held > kStartOverSeconds) asked = 2, network.forget(), app.startSetup(Network::newPassword());
+  microphone.step(app);
   app.frame(now, dt, canvas);
   panel.show(canvas, app.brightness(), dt);
 

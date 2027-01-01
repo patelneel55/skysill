@@ -48,6 +48,11 @@ struct Bench {
 };
 
 void names() {
+  CHECK_EQ(radioName("BAW117"), "SPEEDBIRD 117");
+  CHECK_EQ(radioName("BAW5CK"), "SPEEDBIRD 5CK");
+  CHECK_EQ(radioName("DAL0042"), "DELTA 42");
+  CHECK_EQ(radioName("N509CQ") + radioName("ZZZ12") + radioName(""), "");
+  CHECK(isHeavy("B772") && isHeavy("A388") && !isHeavy("B39M") && !isHeavy("") && !isHeavy("B77"));
   CHECK_EQ(flightNumberOf("UAL2834"), "UA2834");
   CHECK_EQ(flightNumberOf("AMX025"), "AM25");
   CHECK_EQ(flightNumberOf("EZY53RA"), "EZY53RA");
@@ -326,6 +331,59 @@ void withFlightAware() {
   CHECK(c.lookup("UA2834", "2027-01-20").status == LookupStatus::TooEarly);
 }
 
+// Everywhere the plane goes, with one cancelled flight and one diversion in it.
+void wholeDayOfAPlane() {
+  const auto leg = [](const char* id, const char* from, const char* fromZone, const char* to, const char* toZone, const char* off, const char* on, const std::string& more) {
+    return std::string(R"({"fa_flight_id":")") + id + R"(","origin":{"code_iata":")" + from + R"(","timezone":")" + fromZone + R"("},"destination":{"code_iata":")" + to + R"(","timezone":")" + toZone +
+           R"("},"scheduled_off":"2026-12-31T)" + off + R"(:00Z","scheduled_on":"2026-12-31T)" + on + R"(:00Z")" + more + "}";
+  };
+  const char *ny = "America/New_York", *phx = "America/Phoenix", *den = "America/Denver";
+  Bench b;
+  b.now = readTime("2026-12-31T19:30:00Z");
+  CHECK(!b.source.day("N47434", b.now));  // not without a key
+  CHECK(b.web.all.empty());
+  b.source.setKey("abc123");
+  b.web.answers["aeroapi"] = {200, "{\"flights\":[" +
+      leg("e", "EWR", ny, "ORD", "America/Chicago", "23:00", "23:59", "") + "," +
+      leg("d", "PHX", phx, "EWR", ny, "17:20", "21:20", R"(,"actual_off":"2026-12-31T17:30:00Z","estimated_on":"2026-12-31T21:50:00Z","scheduled_in":"2026-12-31T21:30:00Z","estimated_in":"2026-12-31T22:00:00Z")") + "," +
+      leg("c", "DEN", den, "LAX", phx, "13:00", "15:00", R"(,"actual_off":"2026-12-31T13:00:00Z","diverted":true)") + "," +
+      leg("c", "DEN", den, "PHX", phx, "13:00", "15:00", R"(,"actual_off":"2026-12-31T13:05:00Z","actual_on":"2026-12-31T15:00:00Z")") + "," +
+      leg("b", "DEN", den, "SFO", phx, "12:00", "14:00", R"(,"cancelled":true)") + "," +
+      leg("a", "EWR", ny, "DEN", den, "02:00", "05:30", R"(,"actual_off":"2026-12-31T02:00:00Z","actual_on":"2026-12-31T05:30:00Z")") + "]}"};
+  CHECK(!b.source.day("N47434", b.now));
+  b.web.deliver();
+  const auto day = b.source.day("N47434", b.now);
+  CHECK_EQ(b.web.count("flights/N47434?ident_type=registration&start=2026-12-30T23:30:00Z&end=2027-01-01T15:30:00Z"), 1);
+  CHECK(day != nullptr);
+  if (!day) return;
+  CHECK_EQ(day->legs.size(), size_t{3});  // the one to Denver left the evening before
+  CHECK_EQ(day->legs.at(0).from + day->legs[0].to + day->legs.at(1).from + day->legs[1].to + day->legs.at(2).to, "DENPHXPHXEWRORD");
+  CHECK_EQ(day->legs[0].offMinute, 6 * 60 + 5);
+  CHECK_EQ(day->legs[1].onMinute, 16 * 60 + 50);
+  CHECK_EQ(day->legs[1].lateMin, 30);
+  CHECK(day->legs[0].landed && day->legs[1].left && !day->legs[1].landed && !day->legs[2].left);
+  CHECK(day->legs[1].miles > 2000 && day->legs[1].miles < 2250);
+  const double place = placeIn(*day, b.now);
+  CHECK(place > 1.4 && place < 1.55);
+  CHECK_EQ(placeIn(*day, b.now + 86400), 1.98);  // nobody has said that it landed
+
+  const int paid = b.source.lookupsThisMonth();
+  for (int i = 0; i < 2 * 3600; i += 10) b.source.day("N47434", b.now + i), b.web.deliver();
+  CHECK_EQ(b.source.lookupsThisMonth(), paid);
+  LiveSource restarted(b.web, &b.kept);
+  restarted.setKey("abc123");
+  const auto kept = restarted.day("N47434", b.now + 600);
+  CHECK(kept && kept->legs.size() == 3 && kept->legs[1].to == "EWR" && kept->legs[1].lateMin == 30 && kept->registration == "N47434");
+  CHECK_EQ(restarted.lookupsThisMonth(), paid);
+
+  // Flights come first when the month's allowance runs low.
+  b.kept.write("lookups", std::to_string(2026 * 12 + 12) + " " + std::to_string(LiveSource::kDayCap));
+  LiveSource low(b.web, &b.kept);
+  low.setKey("abc123");
+  low.day("N1", b.now);
+  CHECK_EQ(low.lookupsThisMonth(), LiveSource::kDayCap);
+}
+
 // A whole trip, watched every few seconds, against the monthly allowance.
 void staysWithinBudget() {
   Bench b;
@@ -458,6 +516,7 @@ int main() {
   sightings();
   routeCorrectedInTheAir();
   withFlightAware();
+  wholeDayOfAPlane();
   staysWithinBudget();
   nearMidnight();
   countsFairly();

@@ -14,3 +14,5 @@ void flightsIcon(Canvas&, float t);
 void clocksIcon(Canvas&, float t);
 void gamesIcon(Canvas&, float t);
 void scenesIcon(Canvas&, float t);
+void skyIcon(Canvas&, float t);
+void playIcon(Canvas&, float t);

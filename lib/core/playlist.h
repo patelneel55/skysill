@@ -15,6 +15,7 @@ struct Slide {
   std::tuple<Screen, int, int> key() const { return {screen, flightId, page}; }
 };
 
+constexpr int kFollowedId = -1;  // the plane picked from the radar, in `flightId`
 constexpr int kPeoplePerPage = 3;
 
 // `active` and `alerts` are in the order the user sees them. An empty result
@@ -25,7 +26,7 @@ constexpr int kPeoplePerPage = 3;
 // all of their screens, for someone going through them with the knob.
 // `following` adds the plane picked from the radar.
 std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const std::vector<FlightView>& alerts,
-                                 const Settings&, unsigned cycle = 0, bool everything = false, bool following = false);
+                                 const Settings&, unsigned cycle = 0, bool everything = false, const FlightView* following = nullptr);
 
 // Steps through a playlist that may change at any moment.
 class Rotator {

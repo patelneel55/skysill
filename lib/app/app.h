@@ -67,6 +67,10 @@ class App : private ModeHost {
 
   // The knob and button. Whatever reads them reports here.
   Controls& controls() { return controls_; }
+  // The microphone should only be on while this is true. What it hears goes to
+  // hear(), at Ear::kRate, and is forgotten right away.
+  bool wantsSound() const { return setup_ == Setup::Done && modes_.wantsSound() && !alerting(); }
+  void hear(const int16_t* samples, size_t count);
   const Modes& modes() const { return modes_; }
 
   Display& display() { return display_; }
@@ -81,6 +85,7 @@ class App : private ModeHost {
   void resolve(Entry&, const FlightMatch&);
   void paint(TrackedFlight&, const std::string& airline, Utc now);  // its logo and color
   const char* problemWith(const std::string& person, const std::string& flightNo, const std::string& date) const;
+  std::shared_ptr<const PlaneDay> dayOf(const TrackedFlight&, Utc now);
   int homeOffset(Utc now) const;  // seconds from UTC to the clock at home
   bool isNight(Utc now) const;
   bool alerting() const;
@@ -122,6 +127,8 @@ class App : private ModeHost {
   int nextId_ = 1;
   Display display_;
   Controls controls_;
+  Ear ear_;
+  double heard_ = 0;  // seconds until it counts as silent
   Modes modes_;
   Followed followed_;
   Random random_;

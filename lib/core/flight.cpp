@@ -62,6 +62,16 @@ bool isActive(const TrackedFlight& f, Utc now, const Settings& s) {
   return now >= departure(f) - s.activeBeforeMin * 60;
 }
 
+double placeIn(const PlaneDay& day, Utc now) {
+  for (size_t i = 0; i < day.legs.size(); i++) {
+    const PlaneLeg& l = day.legs[i];
+    if (l.landed) continue;
+    if (!l.left || l.on <= l.off) return static_cast<double>(i);
+    return i + std::clamp(static_cast<double>(now - l.off) / (l.on - l.off), .02, .98);
+  }
+  return static_cast<double>(day.legs.size());
+}
+
 FlightView makeView(const TrackedFlight& f, Utc now) {
   FlightView v;
   v.id = f.id;
@@ -81,6 +91,8 @@ FlightView makeView(const TrackedFlight& f, Utc now) {
   v.tailColor = f.tailColor;
   v.logo = f.logo;
   v.map = f.map;
+  v.day = f.day;
+  if (v.day) v.dayPlace = placeIn(*v.day, now);
 
   const Utc dep = departure(f), arr = arrival(f);
   v.minutesLeft = std::max(0, toMinutes(arr - now));
@@ -98,6 +110,14 @@ FlightView makeView(const TrackedFlight& f, Utc now) {
   v.estimated = !(v.airborne() && f.hasLive);
   v.altFt = v.estimated ? estimatedAltitude(v.progress) : f.liveAltFt;
   v.speedMph = !v.airborne() ? 0 : v.estimated ? 160 + 405 * std::min(1.0, v.altFt / 33000) : f.liveSpeedMph;
+
+  if (v.airborne()) {
+    const double minutes = (arr - dep) / 60.0;
+    v.climbFpm = !v.estimated ? f.liveClimbFpm : (estimatedAltitude(v.progress + .5 / minutes) - estimatedAltitude(v.progress - .5 / minutes));
+    v.heading = !v.estimated && f.liveHeading >= 0 ? f.liveHeading : v.map ? v.map->courseAt(v.progress) : 90;
+    // Between two reports it goes on as it was.
+    if (!v.estimated && f.liveAt) v.altFt = std::max(0.0, v.altFt + v.climbFpm * std::clamp<double>(now - f.liveAt, 0, 60) / 60);
+  }
 
   const int toDeparture = toMinutes(dep - now);
   if (f.cancelled) v.phase = Phase::Cancelled;

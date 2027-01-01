@@ -2,7 +2,7 @@
 #pragma once
 #include <cstdint>
 
-enum class Screen : uint8_t { Flight, Map, Aircraft, Deck, Pickup, Everyone, Overhead, Alert, Following };
+enum class Screen : uint8_t { Flight, Map, Aircraft, Deck, Cockpit, Day, Pickup, Everyone, Overhead, Alert, Following };
 constexpr int kScreenCount = static_cast<int>(Screen::Following) + 1;
 
 struct Settings {

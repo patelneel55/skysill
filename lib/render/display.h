@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "canvas.h"
+#include "cockpit.h"
 #include "flight.h"
 #include "plane_picker.h"
 #include "playlist.h"
@@ -33,6 +34,7 @@ class Display {
 
   Rotator rotator_;
   std::vector<FlightView> active_, alerts_;
+  Pilot pilot_;         // in the cockpit view
   PlanePicker picker_;  // the one overhead being described
   double label_ = 0;  // seconds left to show which screen this is
   double planeTime_ = 0;

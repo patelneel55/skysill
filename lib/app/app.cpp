@@ -122,6 +122,7 @@ void App::refresh(Utc now) {
       const int minutes = web_.drive(f.dest).minutes;
       if (minutes >= 0) f.driveMin = minutes + state_.settings.extraMin;
     }
+    f.day = dayOf(f, now);
     paint(f, airlineOf(f.flightNo), now);
     in_.flights.push_back(f);
   }
@@ -134,8 +135,15 @@ void App::refresh(Utc now) {
   in_.overhead = std::move(up.planes);
   in_.overheadKnown = up.known;
   if (modes_.current().wantsForecast()) web_.askForecast(now);
+  if (modes_.current().wantsStation()) web_.askStation(now);
   refreshFollowed(now);
   dimmed_ = isNight(now);
+}
+
+// Only for planes whose screens are coming up, because it costs a lookup.
+std::shared_ptr<const PlaneDay> App::dayOf(const TrackedFlight& f, Utc now) {
+  if (f.registration.empty() || !state_.settings.enabled(Screen::Day) || !isActive(f, now, state_.settings)) return nullptr;
+  return modes_.showsFlights() || f.day ? source_.day(f.registration, now) : nullptr;
 }
 
 int App::homeOffset(Utc now) const {
@@ -159,6 +167,8 @@ void App::frame(Utc now, double dt, Canvas& c) {
     display_.update(in_, now);
   }
   if (keeper_.due(dt)) save();
+  ear_.step(dt);
+  heard_ -= dt;
   const auto inputs = controls_.update(dt);  // taken even during setup, so they do not pile up
   if (setup_ == Setup::Done) {
     // First the time that has passed, then what was done by the end of it.
@@ -189,7 +199,16 @@ bool App::waitingForClock() const { return !clockIsSet(now_) && (modes_.showsFli
 
 ModeContext App::context() {
   return {random_, *this, now_, local_, controls_.holding(), in_.overhead, in_.overheadKnown, state_.settings.overheadRadiusMi,
-          in_.following ? &in_.followed : nullptr, cities_, sun_, web_.forecast()};
+          in_.following ? &in_.followed : nullptr, cities_, sun_, web_.forecast(),
+          {state_.home.lat, state_.home.lon, state_.home.known()}, web_.station(), heard_ > 0 ? &ear_.sound() : nullptr};
+}
+
+void App::hear(const int16_t* samples, size_t count) {
+  constexpr double kGap = 1;  // without any for this long, there is no microphone
+  if (!wantsSound()) return;
+  if (heard_ <= 0) ear_ = {};
+  heard_ = kGap;
+  ear_.hear(samples, count);
 }
 
 double App::brightness() const {
@@ -243,6 +262,8 @@ void App::act(const Input& i) {
       break;
     case Gesture::Down: modes_.down(i.ago, now); break;
     case Gesture::LongHold: modes_.hold(now); break;
+    case Gesture::Knock: modes_.knock(now); break;
+    case Gesture::Shake: modes_.shake(now); break;
     case Gesture::HeldTurn: break;
   }
 }
@@ -299,6 +320,7 @@ void App::refreshFollowed(Utc now) {
   const bool isPrivate = sign.size() > 1 && sign[0] == 'N' && sign[1] >= '0' && sign[1] <= '9';
   paint(f, isPrivate ? "" : airlineOf(f.flightNo), now);
 
+  f.day = dayOf(f, now);
   FollowedPlane& out = in_.followed;
   out.flight = makeView(f, now);
   out.hasRoute = route;
@@ -307,6 +329,7 @@ void App::refreshFollowed(Utc now) {
   if (!route) {
     out.flight.altFt = last.at ? last.altFt : followed_.plane.altFt;
     out.flight.speedMph = last.speedMph;
+    out.flight.heading = std::max(0.0, last.heading), out.flight.climbFpm = last.climbFpm;
   }
 }
 

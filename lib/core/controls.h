@@ -2,6 +2,7 @@
 // the simulator's page) calls turn, knob and button; this works out what was
 // meant: a click, a hold, or a turn while holding.
 #pragma once
+#include <algorithm>
 #include <vector>
 
 enum class Gesture {
@@ -12,6 +13,8 @@ enum class Gesture {
   LongHold,     // the knob held in for a while without turning it
   Press,        // a short push of the button
   ButtonHold,
+  Knock,        // on the desk or the case
+  Shake,        // the whole case
 };
 struct Input {
   Gesture gesture;
@@ -39,12 +42,19 @@ class Controls {
   }
   void button(bool down) { change(button_, down, kButtonHoldSeconds, Gesture::Press); }
 
+  // From the motion sensor. Using the knob moves the case too, so a knock only
+  // counts when nobody has touched it for a moment.
+  void knock() { if (still_ > .6 && !knob_.down && !button_.down) out_.push_back({Gesture::Knock}); }
+  void shake() { out_.push_back({Gesture::Shake}); }
+
   // Call once per frame. Returns what happened since the last call.
   std::vector<Input> update(double dt) {
     pass(knob_, dt, kLongHoldSeconds, Gesture::LongHold);
     pass(button_, dt, kButtonHoldSeconds, Gesture::ButtonHold);
     std::vector<Input> now;
     now.swap(out_);
+    const auto byHand = [](const Input& i) { return i.gesture != Gesture::Knock && i.gesture != Gesture::Shake; };
+    still_ = std::any_of(now.begin(), now.end(), byHand) ? 0 : still_ + dt;
     for (Input& i : now) if (i.gesture == Gesture::Down) i.ago = i.ago < dt ? dt - i.ago : 0;
     return now;
   }
@@ -76,5 +86,6 @@ class Controls {
   }
 
   Push knob_, button_;
+  double still_ = 1;  // seconds since anyone used them
   std::vector<Input> out_;
 };

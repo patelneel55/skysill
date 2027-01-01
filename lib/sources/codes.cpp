@@ -26,6 +26,30 @@ constexpr Pair kAirlines[] = {
     {"TSC", "TS"}, {"TVF", "TO"}, {"UAE", "EK"}, {"UAL", "UA"}, {"UPS", "5X"}, {"VIR", "VS"}, {"VIV", "VB"}, {"VLG", "VY"}, {"VOI", "Y4"},
     {"VOZ", "VA"}, {"WJA", "WS"}, {"WZZ", "W6"}};
 
+// From the FAA's order JO 7340.2 up to H, and from OpenFlights after that, put
+// right where an airline has changed its name since.
+constexpr Pair kRadio[] = {
+    {"AAL", "AMERICAN"}, {"AAR", "ASIANA"}, {"AAY", "ALLEGIANT"}, {"ABX", "ABEX"}, {"ACA", "AIR CANADA"}, {"AFR", "AIRFRANS"}, {"AHY", "AZAL"},
+    {"AIC", "AIRINDIA"}, {"AIQ", "THAI ASIA"}, {"AJT", "AMERIJET"}, {"AMX", "AEROMEXICO"}, {"ANA", "ALL NIPPON"}, {"ANZ", "NEW ZEALAND"},
+    {"ARG", "ARGENTINA"}, {"ASA", "ALASKA"}, {"ASH", "AIR SHUTTLE"}, {"AUA", "AUSTRIAN"}, {"AVA", "AVIANCA"}, {"AWI", "WISCONSIN"},
+    {"BAW", "SPEEDBIRD"}, {"BCS", "EUROTRANS"}, {"BEL", "BEELINE"}, {"BTI", "AIRBALTIC"}, {"CAL", "DYNASTY"}, {"CCA", "AIR CHINA"},
+    {"CES", "CHINA EASTERN"}, {"CFG", "CONDOR"}, {"CHH", "HAINAN"}, {"CJT", "CARGOJET"}, {"CKS", "CONNIE"}, {"CLX", "CARGOLUX"}, {"CMP", "COPA"},
+    {"CPA", "CATHAY"}, {"CSN", "CHINA SOUTHERN"}, {"CTN", "CROATIA"}, {"DAL", "DELTA"}, {"DLH", "LUFTHANSA"}, {"EDV", "ENDEAVOR"},
+    {"EIN", "SHAMROCK"}, {"EJA", "EXECJET"}, {"EJU", "ALPINE"}, {"ELY", "ELAL"}, {"ENY", "ENVOY"}, {"ETD", "ETIHAD"}, {"ETH", "ETHIOPIAN"},
+    {"EVA", "EVA"}, {"EWG", "EUROWINGS"}, {"EXS", "CHANNEX"}, {"EZS", "TOPSWISS"}, {"EZY", "EASY"}, {"FDX", "FEDEX"}, {"FFT", "FRONTIER"},
+    {"FIN", "FINNAIR"}, {"GEC", "LUFTHANSA CARGO"}, {"GFA", "GULF AIR"}, {"GIA", "INDONESIA"}, {"GJS", "LINDBERGH"}, {"GTI", "GIANT"},
+    {"HAL", "HAWAIIAN"}, {"IBE", "IBERIA"}, {"ICE", "ICEAIR"}, {"IGO", "IFLY"}, {"ITY", "ITARROW"}, {"JAF", "BEAUTY"}, {"JAL", "JAPANAIR"},
+    {"JBU", "JETBLUE"}, {"JIA", "BLUE STREAK"}, {"JST", "JETSTAR"}, {"JSX", "BIGSTRIPE"}, {"JZA", "JAZZ"}, {"KAL", "KOREANAIR"}, {"KAP", "CAIR"},
+    {"KLM", "KLM"}, {"KQA", "KENYA"}, {"KZR", "ASTANALINE"}, {"LNI", "LION INTER"}, {"LOT", "POLLOT"}, {"LXJ", "FLEXJET"}, {"MAS", "MALAYSIAN"},
+    {"MEA", "CEDAR JET"}, {"MPH", "MARTINAIR"}, {"MSR", "EGYPTAIR"}, {"MXY", "MOXY"}, {"NCA", "NIPPON CARGO"}, {"NKS", "SPIRIT WINGS"},
+    {"NOS", "MOONFLOWER"}, {"PAL", "PHILIPPINE"}, {"PDT", "PIEDMONT"}, {"PGT", "SUNTURK"}, {"PIA", "PAKISTAN"}, {"QFA", "QANTAS"}, {"QTR", "QATARI"},
+    {"QXE", "HORIZON AIR"}, {"RAM", "ROYALAIR MAROC"}, {"RJA", "JORDANIAN"}, {"ROU", "ROUGE"}, {"RPA", "BRICKYARD"}, {"RYR", "RYANAIR"},
+    {"SAA", "SPRINGBOK"}, {"SAS", "SCANDINAVIAN"}, {"SCX", "SUN COUNTRY"}, {"SIA", "SINGAPORE"}, {"SKW", "SKYWEST"}, {"SVA", "SAUDIA"},
+    {"SWA", "SOUTHWEST"}, {"SWG", "SUNWING"}, {"SWR", "SWISS"}, {"TAM", "TAM"}, {"TAP", "AIR PORTUGAL"}, {"THA", "THAI"}, {"THY", "TURKISH"},
+    {"TRA", "TRANSAVIA"}, {"TSC", "TRANSAT"}, {"TVF", "FRENCH SUN"}, {"UAE", "EMIRATES"}, {"UAL", "UNITED"}, {"UCA", "COMMUTAIR"}, {"UPS", "UPS"},
+    {"VIR", "VIRGIN"}, {"VIV", "AEROENLACES"}, {"VLG", "VUELING"}, {"VOI", "VOLARIS"}, {"VOZ", "VELOCITY"}, {"WEN", "ENCORE"}, {"WJA", "WESTJET"},
+    {"WZZ", "WIZZAIR"}};
+
 constexpr Pair kAircraft[] = {
     {"A19N", "A319NEO"}, {"A20N", "A320NEO"}, {"A21N", "A321NEO"}, {"A306", "A300"}, {"A332", "A330-200"}, {"A333", "A330-300"},
     {"A338", "A330-800"}, {"A339", "A330-900"}, {"A343", "A340-300"}, {"A346", "A340-600"}, {"A359", "A350-900"}, {"A35K", "A350-1000"},
@@ -53,6 +77,10 @@ constexpr ShapeCodes kShapes[] = {
     {AircraftShape::RearJet, "CRJ1 CRJ2 CRJ7 CRJ9 CRJX E135 E145 E45X B712 MD81 MD82 MD83 MD87 MD88 MD90 F70 F100"},
     {AircraftShape::Jumbo747, "B741 B742 B743 B744 B748 B74S BLCF"},
     {AircraftShape::A380, "A388"}};
+
+// Types that can weigh 300,000 pounds or more at takeoff.
+constexpr const char* kHeavy = " A306 A30B A310 A332 A333 A337 A338 A339 A342 A343 A345 A346 A359 A35K A388 A124 A225 B701 B703 B741 B742 B743 B744 B748 B74S BLCF B762 B763 B764 "
+                               "B772 B77L B773 B77W B778 B779 B788 B789 B78X C17 C5M DC10 DC87 IL76 IL96 K35R KC46 MD11 ";
 
 template <size_t N>
 const char* textFor(const Pair (&rows)[N], const std::string& code) {
@@ -82,6 +110,14 @@ std::string airlineOf(const std::string& n) {
   const char* iata = textFor(kAirlines, n.substr(0, 3));
   return iata ? iata : "";
 }
+
+std::string radioName(const std::string& c) {
+  if (!isCallsign(c)) return "";
+  const char* name = textFor(kRadio, c.substr(0, 3));
+  return name ? name + (" " + c.substr(std::min(c.find_first_not_of('0', 3), c.size() - 1))) : "";
+}
+
+bool isHeavy(const std::string& type) { return !type.empty() && std::string(kHeavy).find(" " + type + " ") != std::string::npos; }
 
 std::string aircraftName(const std::string& code) {
   const char* name = textFor(kAircraft, code);

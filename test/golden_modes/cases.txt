@@ -2,26 +2,36 @@
 menu_1.ppm menu 0.3 0 0 0 0
 menu_2.ppm menu 1.7 0 1 0 0
 menu_3.ppm menu 1.7 0 1 1 0
-menu_4.ppm menu 1.3 1 0 0 0
-menu_5.ppm menu 1.7 1 1 0 0
-menu_6.ppm menu 1.7 1 1 1 0
-menu_7.ppm menu 1.7 1 1 2 0
-menu_8.ppm menu 1.7 1 1 3 0
-menu_9.ppm menu 2.3 2 0 0 0
-menu_10.ppm menu 1.7 2 1 0 0
-menu_11.ppm menu 1.7 2 1 1 0
-menu_12.ppm menu 1.7 2 1 2 0
-menu_13.ppm menu 1.7 2 1 3 0
-menu_14.ppm menu 1.7 2 1 4 0
-menu_15.ppm menu 3.3 3 0 0 0
-menu_16.ppm menu 1.7 3 1 0 0
-menu_17.ppm menu 1.7 3 1 1 0
-menu_18.ppm menu 1.7 3 1 2 0
-menu_19.ppm menu 1.7 3 1 3 0
-menu_20.ppm menu 1.7 3 1 4 0
-menu_21.ppm menu 1.7 3 1 5 0
-menu_22.ppm menu 1.7 3 1 6 0
-menu_23.ppm menu 1.7 3 1 7 0
+menu_4.ppm menu 1.7 0 1 2 0
+menu_5.ppm menu 1.3 1 0 0 0
+menu_6.ppm menu 1.7 1 1 0 0
+menu_7.ppm menu 1.7 1 1 1 0
+menu_8.ppm menu 1.7 1 1 2 0
+menu_9.ppm menu 1.7 1 1 3 0
+menu_10.ppm menu 2.3 2 0 0 0
+menu_11.ppm menu 1.7 2 1 0 0
+menu_12.ppm menu 1.7 2 1 1 0
+menu_13.ppm menu 1.7 2 1 2 0
+menu_14.ppm menu 1.7 2 1 3 0
+menu_15.ppm menu 1.7 2 1 4 0
+menu_16.ppm menu 3.3 3 0 0 0
+menu_17.ppm menu 1.7 3 1 0 0
+menu_18.ppm menu 1.7 3 1 1 0
+menu_19.ppm menu 1.7 3 1 2 0
+menu_20.ppm menu 1.7 3 1 3 0
+menu_21.ppm menu 1.7 3 1 4 0
+menu_22.ppm menu 1.7 3 1 5 0
+menu_23.ppm menu 1.7 3 1 6 0
+menu_24.ppm menu 1.7 3 1 7 0
+menu_25.ppm menu 4.3 4 0 0 0
+menu_26.ppm menu 1.7 4 1 0 0
+menu_27.ppm menu 1.7 4 1 1 0
+menu_28.ppm menu 1.7 4 1 2 0
+menu_29.ppm menu 1.7 4 1 3 0
+menu_30.ppm menu 5.3 5 0 0 0
+menu_31.ppm menu 1.7 5 1 0 0
+menu_32.ppm menu 1.7 5 1 1 0
+menu_33.ppm menu 1.7 5 1 2 0
 timer_1.ppm timer 0 25 1500 0 -1
 timer_2.ppm timer 0 25 1100 1 -1
 timer_3.ppm timer 0 25 1100 0 -1
@@ -137,3 +147,93 @@ fire_8.ppm fire 2.2 2 0.4 0 0
 fire_9.ppm fire 2.2 2 1.6 0 0
 fire_10.ppm fire 0 0 -1 0 0
 firecolor_1.ppm firecolor 0 3 0 0 0
+moon_1.ppm moon 1.3 0 214.96503134777595 27 0
+moon_2.ppm moon 1.3 3 254.6741477819196 24 0
+moon_3.ppm moon 1.3 5 279.0091936611552 22 0
+moon_4.ppm moon 1.3 9 324.12795623794045 18 0
+moon_5.ppm moon 1.3 13 7.601406302586838 14 0
+moon_6.ppm moon 1.3 17 51.37487304287242 10 0
+moon_7.ppm moon 1.3 21 98.68902522320423 6 0
+moon_8.ppm moon 1.3 28 194.63139149352355 28 0
+moon_9.ppm moon 1.3 29 208.38913495737324 27 0
+planet_1.ppm planet 0.7 0 0 0 0 0
+planet_2.ppm planet 1.7 1 1 555 7.7011786155501385 116.23236985966093
+planet_3.ppm planet 2.7 2 1 195 6.318835205711577 80.71626735040229
+planet_4.ppm planet 3.7 3 1 135 6.148774050045701 77.35153168802958
+planet_5.ppm planet 4.7 4 1 1335 48.41414397393539 160.1621901807398
+stars_1.ppm stars 1.1 2 1 1335 66.90141540999481 25.123273283450374 0.5 0
+stars_2.ppm stars 1.1 2 1 1335 66.90141540999481 25.123273283450374 9 0
+stars_3.ppm stars 1.1 2 1 1335 66.90141540999481 25.123273283450374 -1 0
+stars_4.ppm stars 2.1 6 1 1335 49.78241406411158 284.18110977372385 9 1
+stars_5.ppm stars 3.1 7 1 1335 34.28743198994334 290.43878284202987 9 2
+stars_6.ppm stars 4.1 4 1 1335 23.366709960844634 84.61039093203397 9 3
+stars_7.ppm stars 5.1 0 1 1410 15.23286231462148 103.13084771447222 9 4
+stars_8.ppm stars 6.1 3 1 1425 16.702037776543328 72.48854466906431 9 5
+stars_9.ppm stars 7.1 1 1 135 15.749398608383798 25.77516878918658 9 6
+stars_10.ppm stars 8.1 5 1 210 16.965853550669564 78.68684314521175 9 7
+pass_1.ppm pass 0.4 0 -1 0 0
+pass_2.ppm pass 1.4 1 -1 0 0
+pass_3.ppm pass 2.4 2 -1 0 0
+pass_4.ppm pass 0.4 0 0.05 0 0
+pass_5.ppm pass 0.4 0 0.5 0 0
+pass_6.ppm pass 0.4 0 0.95 0 0
+pass_7.ppm pass 0.4 0 1.05 0 0
+pet_1.ppm pet 2 0 0 -1 0 0 0 0 0.5 0.45 0.6 0.7
+pet_2.ppm pet 2.9 1 1 -1 0 0 0 0 0.5 0.45 0.6 0.7
+pet_3.ppm pet 3.8 2 2 -1 0 0 0 0 0.5 0.45 0.6 0.7
+pet_4.ppm pet 4.7 3 3 -1 0 0 0 0 0.5 0.45 0.6 0.7
+pet_5.ppm pet 1.2 1 0 0 0.4 0 0 0 0.5 0.45 0.6 0.7
+pet_6.ppm pet 1.2 1 0 0 1.7 0 0 0 0.5 0.45 0.6 0.7
+pet_7.ppm pet 1.2 2 1 1 0.4 0 0 0 0.5 0.45 0.6 0.7
+pet_8.ppm pet 1.2 2 1 1 1.7 0 0 0 0.5 0.45 0.6 0.7
+pet_9.ppm pet 1.2 3 2 2 0.4 0 0 0 0.5 0.45 0.6 0.7
+pet_10.ppm pet 1.2 3 2 2 1.7 0 0 0 0.5 0.45 0.6 0.7
+pet_11.ppm pet 0.5 1 0 -1 0 0.4 0 0 0.1 0.3 0.6 0.7
+pet_12.ppm pet 0.5 2 0 -1 0 0 1.9 0 0.8 0.8 0.6 0.7
+petnap_1.ppm petnap 1.4 3 3 -1 0 0 0 1 0.8 0.8 0.6 0.15
+sketch_1.ppm sketch 0.1 0 -1 0 0
+sketch_2.ppm sketch 0.1 90 -1 1 0 2
+sketch_3.ppm sketch 0.4 90 -1 3 1 2
+sketch_4.ppm sketch 0.1 90 4 0 0 0
+sketch_5.ppm sketch 0.1 90 6 0 1 0
+sketch_6.ppm sketch 0.1 90 7 0 0
+sketch_7.ppm sketch 0.1 90 -1 0 0 0 0.6
+sketch_8.ppm sketch 0.1 90 -1 0 0 0 0 0.5
+music_1.ppm music 0.12 0 0 0 0
+music_2.ppm music 2.5 0 1 0 0
+music_3.ppm music 0.82 1 1 0 0
+music_4.ppm music 2.87 1 2 0 0
+music_5.ppm music 1.52 2 2 0 0
+music_6.ppm music 3.24 2 3 0 0
+music_7.ppm music 2.2199999999999998 3 3 0 0
+music_8.ppm music 3.61 3 0 0 0
+music_9.ppm music 2.92 4 0 0 0
+music_10.ppm music 3.98 4 1 0 0
+fame_1.ppm fame 0.8 0 0 3 0
+fame_2.ppm fame 1.4 1 1 3 0
+fame_3.ppm fame 2 2 2 3 0
+fame_4.ppm fame 2.5999999999999996 3 0 3 0
+fame_5.ppm fame 3.2 4 1 3 0
+fame_6.ppm fame 3.8 5 2 3 0
+fame_7.ppm fame 4.3999999999999995 6 0 3 0
+fame_8.ppm fame 5 7 1 3 0
+fame_9.ppm fame 1 0 0 0.2 0
+cockpit_1.ppm cockpit 0 176.24100115740745 2666.6666666666715 7.000000000000004 2.75255405895958 79.65852545348535 0.5000000000000004
+cockpit_2.ppm cockpit 0 288.04160000000013 12672.000000000016 11.510565162951538 12.062865535863622 93.31786607900924 0.9510565162951539
+cockpit_3.ppm cockpit 0 470 35541.333333333336 4.079116908177589 -3.746520852072515 99.45719170679772 0.20791169081775887
+cockpit_4.ppm cockpit 0 470 36000 2 -1.6533246501598047 56.07337025855293 0
+cockpit_5.ppm cockpit 0 470 36000 2 -2.395136849728083 36.330333012389744 0
+cockpit_6.ppm cockpit 0 348.22308162019135 22715.245267657232 -2.3282153942776853 9.519247574725592 46.53693431234109 -0.961825643172819
+cockpit_7.ppm cockpit 0 176.20394870751056 3949.5216771829714 -0.711855863706651 -5.542644974892296 75.64574815283221 -0.6026346363792557
+day_1.ppm day 1 0 2 2.6 0
+day_2.ppm day 3 0 2 2.6 0
+day_3.ppm day 5 0 0 2.6 0
+day_4.ppm day 9 0 1 2.6 0
+day_5.ppm day 1 1 2 2.45 0
+day_6.ppm day 3 1 2 2.45 0
+day_7.ppm day 5 1 3 2.45 0
+day_8.ppm day 9 1 0 2.45 0
+day_9.ppm day 1 2 2 2.55 0
+day_10.ppm day 3 2 2 2.55 0
+day_11.ppm day 5 2 3 2.55 0
+day_12.ppm day 9 2 0 2.55 0

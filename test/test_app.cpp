@@ -136,7 +136,8 @@ void stillLooking() {
 
 void previews() {
   Device d;
-  for (int i = 0; i < 7; i++) {
+  for (int i = 0; i < kScreenCount; i++) {
+    if (!infoFor(static_cast<Screen>(i)).optional) continue;
     const auto r = d.get("/api/preview", {{"screen", infoFor(static_cast<Screen>(i)).id}});
     CHECK_EQ(r.body.size(), Canvas::kBytes);
     CHECK(r.body.find_first_not_of('\0') != std::string::npos);

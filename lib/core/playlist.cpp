@@ -8,20 +8,27 @@ std::vector<Screen> extras(const FlightView& v, const Settings& s) {
   if (v.map && s.enabled(Screen::Map)) out.push_back(Screen::Map);
   if (s.enabled(Screen::Aircraft)) out.push_back(Screen::Aircraft);
   if (v.airborne() && s.enabled(Screen::Deck)) out.push_back(Screen::Deck);  // on the ground it is all zeros
+  if (v.airborne() && s.enabled(Screen::Cockpit)) out.push_back(Screen::Cockpit);
+  if (v.day && s.enabled(Screen::Day)) out.push_back(Screen::Day);
   return out;
 }
 }  // namespace
 
 std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const std::vector<FlightView>& alerts,
-                                 const Settings& s, unsigned cycle, bool everything, bool following) {
+                                 const Settings& s, unsigned cycle, bool everything, const FlightView* following) {
   std::vector<Slide> out;
   const double usual = s.slideSeconds;
   for (const auto& v : alerts) out.push_back({Screen::Alert, v.id, 0, usual});
   if (!out.empty()) return out;
 
-  const Slide plane{Screen::Following, 0, 0, usual};
+  const auto addFollowed = [&] {
+    if (!following) return;
+    out.push_back({Screen::Following, 0, 0, usual});
+    if (following->speedMph > 0 && s.enabled(Screen::Cockpit)) out.push_back({Screen::Cockpit, kFollowedId, 0, usual});
+    if (following->day && s.enabled(Screen::Day)) out.push_back({Screen::Day, kFollowedId, 0, usual});
+  };
   if (active.empty()) {
-    if (following) out.push_back(plane);
+    addFollowed();
     if (s.enabled(Screen::Overhead)) out.push_back({Screen::Overhead, 0, 0, usual});
     return out;
   }
@@ -55,7 +62,7 @@ std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const st
   // Someone is flying, so turning screens off must not hide them completely.
   if (out.empty())
     for (const auto& v : active) out.push_back({Screen::Flight, v.id, 0, usual});
-  if (following) out.push_back(plane);
+  addFollowed();
   return out;
 }
 

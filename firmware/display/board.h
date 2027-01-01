@@ -10,4 +10,8 @@ constexpr int A = 18, B = 8, C = 3, D = 42, E = 9, LAT = 40, OE = 2, CLK = 41;
 // those while it starts: 45 sets the voltage of its memory, which is fixed in
 // this module, so that is the one for a wire that is high at rest. 46 stays free.
 constexpr int kFromKnob = 45;
+
+// On the board itself: the motion sensor and the microphones.
+constexpr int SDA_CHIPS = 47, SCL_CHIPS = 48;
+constexpr int MIC_MCLK = 12, MIC_BCLK = 43, MIC_WS = 38, MIC_DATA = 39;
 }  // namespace board

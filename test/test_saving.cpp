@@ -6,6 +6,7 @@
 #include "fake_web.h"
 #include "live_source.h"
 #include "registry.h"
+#include "sky/station.h"
 
 namespace {
 const Utc kNoon = readTime("2026-12-31T12:00:00Z");
@@ -244,6 +245,38 @@ void noClock() {
   CHECK_EQ(d.app().brightness(), .8);
 }
 
+// The sky needs the home, and the station an orbit from the web.
+void theSkyAtHome() {
+  Device d;
+  d.home();
+  d.choose(4, 3);
+  CHECK_EQ(std::string(d.app().modes().name()), "SPACE STATION");
+  d.run(5);
+  CHECK_EQ(d.web.count("celestrak.org"), 1);
+  d.run(7200);
+  CHECK(d.web.count("celestrak.org") <= 13);  // not there, so it tries again every ten minutes
+  d.web.answers["celestrak"] = {200, R"([{"EPOCH":"2026-12-31T12:00:00.5","MEAN_MOTION":15.49539,"ECCENTRICITY":0.0005123,"INCLINATION":51.6335,"RA_OF_ASC_NODE":123.4567,
+      "ARG_OF_PERICENTER":222.333,"MEAN_ANOMALY":137.7777,"BSTAR":0.00031415}])"};
+  d.run(700);
+  const int asked = d.web.count("celestrak.org");
+  d.run(7200);
+  CHECK_EQ(d.web.count("celestrak.org"), asked);  // good for a day
+  CHECK(!static_cast<const StationMode&>(d.app().modes().current()).passes().empty());
+}
+
+void listening() {
+  Device d;
+  d.home();
+  const std::vector<int16_t> noise(512, 9000);
+  CHECK(!d.app().wantsSound());
+  d.choose(5, 2);
+  CHECK(d.app().wantsSound());
+  d.app().hear(noise.data(), noise.size());
+  d.press();
+  CHECK(!d.app().wantsSound());
+  d.app().hear(noise.data(), noise.size());
+}
+
 void whatWasOn() {
   Device d;
   d.home();
@@ -259,7 +292,8 @@ void whatWasOn() {
       d.run(1);
       CHECK_EQ(std::string(d.app().modes().name()), name);
     }
-  // Scenes are last. The clock on top of one stays too.
+  // The clock on top of a scene stays too.
+  d.choose(3, 7);
   d.click();
   d.run(3);
   CHECK_EQ(d.flash.kept["scenes"], "clock");
@@ -355,6 +389,8 @@ int main() {
   inTheAir();
   paidFlights();
   noClock();
+  theSkyAtHome();
+  listening();
   whatWasOn();
   damage();
   startingOver();

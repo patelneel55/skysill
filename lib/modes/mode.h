@@ -1,5 +1,5 @@
-// What every mode is. Each has its own file under flights, clocks, games or
-// scenes, and a line in registry.cpp that puts it in the menu. To add one:
+// What every mode is. Each has its own file in one of the folders here, and a
+// line in registry.cpp that puts it in the menu. To add one:
 //
 //   1. Write a class that fills in the parts of Mode it needs.
 //   2. Add its line to registry.cpp.
@@ -15,7 +15,10 @@
 
 #include "canvas.h"
 #include "flight.h"
+#include "heavens.h"
+#include "orbit.h"
 #include "sky.h"
+#include "sound.h"
 
 class Random {
  public:
@@ -68,9 +71,13 @@ struct ModeContext {
   const std::vector<ClockCity>& cities;     // home first
   SunTimes sun = {};
   const Forecast& forecast;
+  HomeSpot home = {};
+  const Orbit* station = nullptr;  // null until it is known
+  const Sound* sound = nullptr;    // null while nothing is listening
 
   int minute() const { return static_cast<int>(local % 86400 / 60); }
   int64_t day() const { return local / 86400; }
+  int minuteAt(Utc t) const { return static_cast<int>(((t + local - now) / 60) % 1440); }  // on the clock at home
 };
 
 class Mode {
@@ -87,6 +94,8 @@ class Mode {
   virtual void down(double /*ago*/, const ModeContext&) {}
   virtual void click(const ModeContext&) {}
   virtual void hold(const ModeContext&) {}
+  virtual void knock(const ModeContext&) {}  // on the desk or the case
+  virtual void shake(const ModeContext&) {}
   virtual bool back(const ModeContext&) { return false; }  // false opens the menu instead
 
   virtual void step(double /*dt*/, const ModeContext&) {}        // while it is on screen
@@ -101,6 +110,8 @@ class Mode {
   virtual bool needsClock() const { return false; }     // means nothing until the time is known
   virtual bool wantsPlanes() const { return false; }    // fetch these while it is open
   virtual bool wantsForecast() const { return false; }
+  virtual bool wantsStation() const { return false; }
+  virtual bool wantsSound() const { return false; }    // the microphone is only on for this
 
   // Kept while the power is off. Written soon after it changes.
   virtual std::string saved() const { return ""; }

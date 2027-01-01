@@ -27,7 +27,7 @@ const secs=()=>performance.now()/1000;
 const AIR4=AIR.slice(0,4),tails={};
 function follow1(f,t,v){const a=f.a,p=Math.min(.97,.55+(secs()-f.t)*.004),im=tails[a[0]]=tails[a[0]]||tail(24,[a[9],'#ffffff','#30406a']);g.drawImage(im,0,4);text('5x7',a[0],28,0,C.w);text('5x7',a[1],128,0,C.b,'r');text('6x13',a[2],28,8,C.w);text('6x13',a[3],128,8,C.w,'r');bar(52,102,14,p);
  text('5x7',[R(a[5]+(secs()-f.t)*2.3)+' MILES FROM YOU',a[4]+' FT',a[10]+' MPH','LANDS IN '+hm((1-p)*120)][v],28,24,[C.g,C.a,C.b,C.g][v])}
-const P0=.6,screens=()=>[['EVERYONE',t=>sAll(P0,t)],['FLIGHT',t=>sFlight(P0,t)],['MAP',()=>sMap(P0)],['AIRCRAFT',t=>sPlane(P0,t)],['FLIGHT DECK',()=>sDeck(P0)],...(followed?[['FOLLOWING',t=>follow1(followed,t,R(t/3)%4)]]:[]),['OVERHEAD',t=>sOver(P0,t)]];
+const P0=.6,screens=()=>[['EVERYONE',t=>sAll(P0,t)],['FLIGHT',t=>sFlight(P0,t)],['MAP',()=>sMap(P0)],['AIRCRAFT',t=>sPlane(P0,t)],['FLIGHT DECK',()=>sDeck(P0)],['COCKPIT',t=>cockpit(INS(.5+t*.004))],['THIS PLANE',t=>planeDay(DAYS[0],2,t)],...(followed?[['FOLLOWING',t=>follow1(followed,t,R(t/3)%4)]]:[]),['OVERHEAD',t=>sOver(P0,t)]];
 
 const F=[
 {id:'controls',set:1,n:'Live flights',d:'The normal display. It changes screens by itself until you turn the knob, then stays where you leave it. A plane you follow joins the screens here.',

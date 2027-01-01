@@ -1,6 +1,7 @@
 #include "menu.h"
 
 #include "art.h"
+#include "play/pet.h"
 #include "registry.h"
 
 using namespace art;
@@ -31,6 +32,21 @@ void scenesIcon(Canvas& c, float t) {
   static const int stars[][2] = {{7, 4}, {27, 6}, {25, 15}, {9, 16}, {30, 12}};
   for (int i = 0; i < 5; i++) c.px(stars[i][0], stars[i][1], std::sin(t * 2 + i * 2) > -.2f ? kWhite : kDim);
 }
+
+void skyIcon(Canvas& c, float) {
+  const auto ring = [&](bool front) {
+    for (int a = 0; a < 60; a++) {
+      const float q = a / 60.f * kTurn, s = std::sin(q);
+      if ((s >= 0) == front) c.px(18 + std::cos(q) * 13, 10 + s * 4 - std::cos(q) * 3, front ? 0xffe3a0 : 0xd9c08a);
+    }
+  };
+  ring(false);
+  disc(c, 18, 10, 6, 0xffb878);
+  c.rect(13, 9, 11, 1, 0xd98a50), c.rect(13, 12, 11, 1, 0xd98a50);
+  ring(true);
+}
+
+void playIcon(Canvas& c, float t) { drawPet(c, 18, 10 + roundHalfUp(std::sin(t * 3)), 2, {}, t); }
 
 void drawMenu(Canvas& c, const MenuState& m, float t) {
   const auto& folders = menuFolders();

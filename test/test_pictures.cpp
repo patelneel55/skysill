@@ -13,6 +13,7 @@
 #include "menu.h"
 #include "picture.h"
 #include "screens.h"
+#include "sky/station.h"
 
 namespace {
 using Draw = std::function<void(Canvas&)>;
@@ -28,6 +29,41 @@ FollowedPlane followed(bool route, bool lost) {
   p.flight = view(1);
   p.hasRoute = route, p.lost = lost, p.distanceMi = 1234;
   return p;
+}
+
+OverheadPlane heard(const char* name, const char* type, const char* radio, bool heavy) {
+  OverheadPlane p{name, type, "LHR", "JFK", 6200, 4.1, 70};
+  p.radio = radio, p.heavy = heavy;
+  return p;
+}
+
+// Eight short flights, and Maya's is the sixth.
+FlightView busyDay(double place) {
+  static const char* const stops[] = {"OGG", "HNL", "LIH", "HNL", "KOA", "HNL", "OGG", "ITO", "HNL"};
+  PlaneDay day = {"N491HA", {}};
+  for (int i = 0; i < 8; i++) {
+    PlaneLeg l;
+    l.from = stops[i], l.to = stops[i + 1], l.offMinute = 360 + i * 75, l.onMinute = l.offMinute + 40, l.miles = 120, l.lateMin = i == 4 ? 12 : 0;
+    l.left = i < place, l.landed = i + 1 <= place;
+    day.legs.push_back(l);
+  }
+  FlightView v = view(1);
+  v.origin = "HNL", v.dest = "OGG", v.dayPlace = place;
+  v.day = std::make_shared<PlaneDay>(day);
+  return v;
+}
+
+void station(Canvas& c, const Orbit* orbit) {
+  struct Nobody : ModeHost {
+    void follow(const OverheadPlane&) override {}
+    void stopFollowing() override {}
+  } nobody;
+  Random random;
+  const Forecast forecast;
+  const Utc now = fixtures::timeAt(.4);
+  const ModeContext in = {random, nobody, now, now, 0, {}, true, 10, nullptr, {}, {}, forecast, {40.71, -74.01, true}, orbit};
+  StationMode s;
+  s.open(0, in), s.step(.5, in), s.draw(c, in);
 }
 
 // Setup, as the device shows it.
@@ -57,6 +93,16 @@ std::map<std::string, Draw> cases() {
       {"radar_quiet", [](Canvas& c) { drawOverhead(c, {}, 0, 10, 2); }},
       {"radar_waiting", [](Canvas& c) { drawOverhead(c, {}, 0, 10, 2, false); }},
       {"radar_no_route", [](Canvas& c) { drawOverhead(c, {{"N401FN", "C172", "", "", 2400, 3.3, 200}}, 0, 10, 2); }},
+      {"radar_radio", [](Canvas& c) { drawOverhead(c, {heard("BA117", "777-200", "SPEEDBIRD 117", false)}, 0, 10, 4); }},
+      {"radar_radio_heavy", [](Canvas& c) { drawOverhead(c, {heard("5Y8102", "747-8", "GIANT 8102", true)}, 0, 10, 4); }},
+      {"radar_radio_no_room", [](Canvas& c) { drawOverhead(c, {heard("CA981", "777-300ER", "AIR CHINA 981", true)}, 0, 10, 4); }},
+      {"cockpit_turning", [](Canvas& c) { drawCockpit(c, {310, 11460, 7, 20, 358, .8f}); }},
+      {"cockpit_landing", [](Canvas& c) { drawCockpit(c, {138, 420, 1.5f, -4, 224, -.3f}); }},
+      {"day_busy", [](Canvas& c) { drawDay(c, busyDay(4.3), 0); }},
+      {"day_mine", [](Canvas& c) { drawDay(c, busyDay(5.5), 3); }},
+      {"day_waiting", [](Canvas& c) { drawDay(c, busyDay(5), 0); }},
+      {"station_no_orbit", [](Canvas& c) { station(c, nullptr); }},
+      {"station_old_orbit", [](Canvas& c) { static const Orbit old = {1, 15.5}; station(c, &old); }},
       {"name_automatic", [](Canvas& c) { drawFlight(c, view(0), 0), drawScreenName(c, "AUTOMATIC", 1, 5, true); }},
       {"name_held", [](Canvas& c) { drawFlight(c, view(0), 0), drawScreenName(c, "FLIGHT LEAH", 2, 5, false); }},
       {"name_many", [](Canvas& c) { drawScreenName(c, "FLIGHT DECK LEAH", 11, 24, false); }},

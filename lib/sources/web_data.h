@@ -1,4 +1,4 @@
-// Driving times, the weather and airline logos, from free web services. Each has
+// Driving times, the weather, airline logos and the space station, from free web services. Each has
 // an address to ask and a way to read the answer; WebData does the asking and
 // keeps what it learns. To add a service, add those two and a method there.
 #pragma once
@@ -9,6 +9,7 @@
 
 #include "flight.h"
 #include "http.h"
+#include "orbit.h"
 #include "sky.h"
 
 // Driving time from OpenStreetMap data, through the public OSRM server. It does
@@ -20,6 +21,11 @@ int driveMinutesFrom(const std::string& json);  // -1 if there is no route
 // non-commercial use with credit. The place is rounded to about 10 km first.
 std::string forecastUrl(double lat, double lon);
 bool readForecast(const std::string& json, Forecast&);
+
+// The space station's orbit, from CelesTrak. Free, but they ask for no more than
+// one request every two hours.
+std::string stationUrl();
+bool readOrbit(const std::string& json, Orbit&);
 
 // Airline logos by two-letter code. Neither address is an official public API,
 // so expect it to stop working one day. The colored tail is the fallback.
@@ -54,6 +60,9 @@ class WebData {
   void askForecast(Utc now);
   const Forecast& forecast() const { return forecast_; }
 
+  void askStation(Utc now);
+  const Orbit* station() const { return station_.known() ? &station_ : nullptr; }
+
  private:
   struct Asked {
     Utc at = 0;
@@ -71,4 +80,6 @@ class WebData {
   std::map<std::string, std::shared_ptr<const Logo>> logos_;
   Forecast forecast_;
   Utc forecastAt_ = 0;
+  Orbit station_;
+  Utc stationAt_ = 0;
 };

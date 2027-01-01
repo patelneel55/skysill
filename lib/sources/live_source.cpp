@@ -129,6 +129,95 @@ void readTimes(JsonVariantConst f, FlightStatus& t) {
   t.estArr = either(t.actArr, either(either(timeOf(f["estimated_on"]), timeOf(f["scheduled_on"])), estIn));
   t.schedArr = schedIn ? t.estArr - (estIn - schedIn) : timeOf(f["scheduled_on"]);
 }
+int minuteOn(const std::string& zone, Utc t) {
+  const char* rule = zoneRule(zone);
+  return static_cast<int>((t + (rule ? utcOffset(rule, t) : 0)) % kDay / 60);
+}
+
+// The flights that leave on the same day as the one it is on, or is on next, by
+// the clock where that one leaves. They come latest first.
+std::shared_ptr<const PlaneDay> dayFrom(JsonArrayConst flights, const std::string& registration, Utc now) {
+  struct Found {
+    std::string id, zone;
+    PlaneLeg leg;
+  };
+  std::vector<Found> all;
+  for (JsonVariantConst f : flights) {
+    if (f["cancelled"] | false) continue;
+    Found n;
+    n.id = text(f["fa_flight_id"]), n.zone = text(f["origin"]["timezone"]);
+    PlaneLeg& l = n.leg;
+    l.from = text(f["origin"]["code_iata"]), l.to = text(f["destination"]["code_iata"]);
+    FlightStatus s;
+    readTimes(f, s);
+    l.off = either(s.actDep, either(either(timeOf(f["estimated_off"]), timeOf(f["scheduled_off"])), s.estDep));
+    l.on = s.estArr;
+    l.left = s.actDep, l.landed = s.actArr;
+    if (l.from.empty() || l.to.empty() || !l.off || !l.on) continue;
+    l.offMinute = minuteOn(n.zone, l.off), l.onMinute = minuteOn(text(f["destination"]["timezone"]), l.on);
+    l.lateMin = s.schedArr ? static_cast<int>(std::lround((l.on - s.schedArr) / 60.0)) : 0;
+    Airport a, b;
+    if (findAirport(l.from, a) && findAirport(l.to, b)) l.miles = milesBetween(a.lat, a.lon, b.lat, b.lon);
+    // A diverted flight comes twice: the plan, marked as diverted, and where it really goes.
+    if (const auto same = std::find_if(all.begin(), all.end(), [&](const Found& o) { return o.id == n.id; }); same != all.end()) {
+      if (!(f["diverted"] | false)) *same = n;
+      continue;
+    }
+    all.push_back(n);
+  }
+  std::sort(all.begin(), all.end(), [](const Found& a, const Found& b) { return a.leg.off < b.leg.off; });
+  const auto on = std::find_if(all.begin(), all.end(), [&](const Found& f) { return !f.leg.landed && f.leg.on > now - 2 * kHour; });
+  if (all.empty()) return nullptr;
+  const Found& anchor = on == all.end() ? all.back() : *on;
+  const char* rule = zoneRule(anchor.zone);
+  const auto dayOf = [&](Utc t) { return (t + (rule ? utcOffset(rule, t) : 0)) / kDay; };
+  auto day = std::make_shared<PlaneDay>();
+  day->registration = registration;
+  for (const Found& f : all) if (dayOf(f.leg.off) == dayOf(anchor.leg.off)) day->legs.push_back(f.leg);
+  return day;
+}
+// A line for each plane, and one for each of its flights.
+std::string writeDays(const std::map<std::string, PaidDay>& days) {
+  std::string out;
+  for (const auto& [registration, d] : days) {
+    char line[120];
+    std::snprintf(line, sizeof line, "%.12s %lld\n", registration.c_str(), static_cast<long long>(d.asked));
+    std::string one = line;
+    for (const PlaneLeg& l : d.known ? d.known->legs : std::vector<PlaneLeg>{}) {
+      std::snprintf(line, sizeof line, "- %.4s %.4s %lld %lld %d %d %d %d %d %d\n", l.from.c_str(), l.to.c_str(), static_cast<long long>(l.off), static_cast<long long>(l.on),
+                    l.offMinute, l.onMinute, l.lateMin, static_cast<int>(l.miles), l.left, l.landed);
+      one += line;
+    }
+    if (out.size() + one.size() < 3900) out += one;
+  }
+  return out;
+}
+
+std::map<std::string, PaidDay> readDays(const std::string& text) {
+  std::map<std::string, PaidDay> out;
+  PaidDay* day = nullptr;
+  std::shared_ptr<PlaneDay> legs;
+  for (size_t at = 0; at < text.size();) {
+    const size_t end = std::min(text.find('\n', at), text.size());
+    const std::string line = text.substr(at, end - at);
+    at = end + 1;
+    char a[16], b[16];
+    long long off, on;
+    int from, to, late, miles, left, landed;
+    if (day && std::sscanf(line.c_str(), "- %15s %15s %lld %lld %d %d %d %d %d %d", a, b, &off, &on, &from, &to, &late, &miles, &left, &landed) == 10) {
+      PlaneLeg l;
+      l.from = a, l.to = b, l.off = off, l.on = on, l.offMinute = from, l.onMinute = to, l.lateMin = late, l.miles = miles, l.left = left, l.landed = landed;
+      legs->legs.push_back(l);
+      day->known = legs;
+    } else if (std::sscanf(line.c_str(), "%15s %lld", a, &off) == 2 && a[0] != '-') {
+      day = &out[a];
+      day->asked = day->used = off;
+      legs = std::make_shared<PlaneDay>();
+      legs->registration = a;
+    }
+  }
+  return out;
+}
 }  // namespace
 
 bool fits(const Leg& l, const Position& p) {
@@ -144,7 +233,9 @@ bool fits(const Leg& l, const Position& p) {
 }
 
 LiveSource::LiveSource(HttpClient& http, Storage* storage) : http_(http), storage_(storage) {
-  if (storage_) std::sscanf(storage_->read("lookups").c_str(), "%d %d", &paidMonth_, &paid_);
+  if (!storage_) return;
+  std::sscanf(storage_->read("lookups").c_str(), "%d %d", &paidMonth_, &paid_);
+  days_ = readDays(storage_->read("days"));
 }
 
 void LiveSource::tick(Utc now) {
@@ -162,6 +253,7 @@ void LiveSource::forgetOld() {
   drop(routes_, [&](const Routes& r) { return clock_ - r.at > routesFor; });
   drop(sightings_, [&](const Sighting& s) { return clock_ - s.asked > kHour; });
   drop(searches_, [&](const Search& s) { return clock_ - std::max(s.asked, s.answered) > kDay; });
+  drop(days_, [&](const PaidDay& d) { return clock_ - d.used > 6 * kHour; });
   drop(tracks_, [&](const Track& t) { return clock_ - t.used > kDay; });
 }
 
@@ -317,6 +409,7 @@ Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted,
     o.name = flightNumberOf(p.id);
     o.callsign = p.callsign;
     o.type = aircraftName(p.at.type);
+    o.radio = radioName(p.callsign), o.heavy = isHeavy(p.at.type);
     o.altFt = p.at.altFt, o.distanceMi = p.miles, o.bearing = p.bearing;
     bool done;
     const bool scheduled = isAirline(p.callsign, p.at.registration);
@@ -338,7 +431,7 @@ PlaneSighting LiveSource::sight(const std::string& callsign, Utc now) {
   out.airborne = s.now.airborne;
   if (!s.now.airborne) return out;
   const Position& p = s.now;
-  out.lat = p.lat, out.lon = p.lon, out.altFt = p.altFt, out.speedMph = p.speedMph;
+  out.lat = p.lat, out.lon = p.lon, out.altFt = p.altFt, out.speedMph = p.speedMph, out.heading = p.heading, out.climbFpm = p.climbFpm;
   bool done;
   const Leg* l = isAirline(callsign, p.registration) ? legFor(callsign, p, done) : nullptr;
   if (!l) return out;
@@ -402,6 +495,7 @@ LookupResult LiveSource::freeLookup(const std::string& flightNo, const std::stri
 
 void LiveSource::setKey(const std::string& key) {
   if (key == key_) return;
+  if (!key_.empty()) days_.clear();  // when it starts there is none yet
   key_ = key;
   keyVersion_++;
   keyProblem_.clear();
@@ -491,6 +585,34 @@ LookupResult LiveSource::paidLookup(const std::string& flightNo, const std::stri
     to.result.status = !to.result.matches.empty() ? LookupStatus::Found : cut ? LookupStatus::TooEarly : LookupStatus::NotFound;
   }, key_);
   return {LookupStatus::Pending, {}, ""};
+}
+
+std::shared_ptr<const PlaneDay> LiveSource::day(const std::string& registration, Utc now) {
+  tick(now);
+  if (key_.empty() || registration.empty()) return nullptr;
+  PaidDay& d = days_[registration];
+  d.used = clock_;
+  // Times move, but asking more often would use up what the flights need.
+  if ((d.asked && clock_ - d.asked < 3 * kHour) || paid_ >= kDayCap || !pay()) return d.known;
+  d.asked = clock_;
+  keepDays();
+  const std::string url = kAeroApi + registration + "?ident_type=registration&start=" + writeTime(clock_ - 20 * kHour) + "&end=" + writeTime(clock_ + 20 * kHour) + "&max_pages=1";
+  http_.get(url, [this, registration, version = keyVersion_](int status, const std::string& body) {
+    paidAnswer(status, version);
+    const auto it = days_.find(registration);
+    if (version != keyVersion_ || it == days_.end()) return;
+    JsonDocument filter, doc;
+    scheduleFields(filter["flights"][0].to<JsonObject>());
+    if (status != 200 || deserializeJson(doc, body, DeserializationOption::Filter(filter))) return;
+    it->second.known = dayFrom(doc["flights"].as<JsonArrayConst>(), registration, clock_);
+    keepDays();
+  }, key_);
+  return d.known;
+}
+
+// So that a power cut does not pay for the same answer again.
+void LiveSource::keepDays() {
+  if (storage_) storage_->write("days", writeDays(days_));
 }
 
 LookupResult LiveSource::lookup(const std::string& flightNo, const std::string& date, Utc now, bool eager) {
@@ -613,7 +735,7 @@ void LiveSource::follow(Track& t) {
       t.placed = true;
       if (!t.paid || k.registration.empty()) k.registration = p.registration;
       if (!t.paid || k.type.empty()) k.type = aircraftName(p.type), k.shape = aircraftShape(p.type);
-      k.liveAltFt = p.altFt, k.liveSpeedMph = p.speedMph;
+      k.liveAltFt = p.altFt, k.liveSpeedMph = p.speedMph, k.liveHeading = p.heading, k.liveClimbFpm = p.climbFpm, k.liveAt = s.answered;
       t.lastSeen = s.answered, t.milesLeft = left, t.lastAltFt = p.altFt;
     } else if (p.onGround && t.placed && !t.paid && milesTo(t.leg.to, p) < 8) {
       k.actArr = k.estArr = k.updatedAt = clock_;
