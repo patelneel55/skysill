@@ -344,7 +344,10 @@ void App::refreshFollowed(Utc now) {
     return;
   }
 
-  const std::string airline = airlineOf(f.flightNo);
+  // American private planes send their registration, and N401FN is not airline N4.
+  const std::string& sign = f.callsign;
+  const bool isPrivate = sign.size() > 1 && sign[0] == 'N' && sign[1] >= '0' && sign[1] <= '9';
+  const std::string airline = isPrivate ? "" : airlineOf(f.flightNo);
   wantLogo(airline, now);
   f.tailColor = airlineColor(airline);
   const auto logo = logos_.find(airline);

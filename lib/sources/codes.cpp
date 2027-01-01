@@ -78,7 +78,7 @@ std::string callsignOf(const std::string& n) {
 }
 
 std::string airlineOf(const std::string& n) {
-  if (!isCallsign(n)) return n.substr(0, 2);
+  if (!isCallsign(n)) return n.size() > 2 && std::all_of(n.begin() + 2, n.end(), isDigit) ? n.substr(0, 2) : "";
   const char* iata = textFor(kAirlines, n.substr(0, 3));
   return iata ? iata : "";
 }

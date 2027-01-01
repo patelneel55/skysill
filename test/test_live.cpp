@@ -92,6 +92,8 @@ void names() {
   CHECK_EQ(callsignOf("SKW3228"), "SKW3228");
   CHECK_EQ(callsignOf("ZZ12"), "");
   CHECK_EQ(airlineOf("UAL2834"), "UA");
+  CHECK_EQ(airlineOf("B6402"), "B6");
+  CHECK_EQ(airlineOf("N401FN"), "");  // a registration
   CHECK_EQ(aircraftName("B39M"), "737 MAX 9");
   CHECK_EQ(aircraftName("ZZZZ"), "ZZZZ");
   CHECK(aircraftShape("B738") == AircraftShape::Narrow);
