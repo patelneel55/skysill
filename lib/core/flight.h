@@ -78,6 +78,16 @@ double estimatedAltitude(double progress);
 struct OverheadPlane {
   std::string name, type, origin, dest;  // origin and dest are empty when the route is unknown
   double altFt = 0, distanceMi = 0, bearing = 0;
+  std::string callsign = {};  // empty when it does not send one, and then it cannot be followed
+};
+
+// A plane picked from the radar, followed until it lands.
+struct FollowedPlane {
+  FlightView flight;
+  bool hasRoute = false;  // false: only where it is, not where it is going
+  double distanceMi = 0;
+  bool lost = false;      // no receiver has heard it for a while
+  std::vector<std::string> facts() const;
 };
 
 std::string withCommas(double);

@@ -28,9 +28,27 @@ size_t Display::planeShown(const std::vector<OverheadPlane>& planes, double seco
   return planeIndex_;
 }
 
+namespace {
+constexpr double kLabelSeconds = 1.1;
+const char* screenName(Screen s) {
+  static const char* const names[] = {"FLIGHT", "MAP", "AIRCRAFT", "FLIGHT DECK", "PICKUP", "EVERYONE", "OVERHEAD", "ALERT", "FOLLOWING"};
+  return names[static_cast<int>(s)];
+}
+}  // namespace
+
+void Display::turn(int by) {
+  rotator_.step(by);
+  label_ = kLabelSeconds;
+}
+
+void Display::resume() {
+  if (rotator_.held()) label_ = kLabelSeconds;
+  rotator_.release();
+}
+
 void Display::frame(const DisplayInput& in, Utc now, double dt, Canvas& c) {
   refresh(in, now);
-  rotator_.update(buildPlaylist(active_, alerts_, in.settings, rotator_.cycle()), dt);
+  rotator_.update(buildPlaylist(active_, alerts_, in.settings, rotator_.cycle(), rotator_.held(), in.following), dt);
 
   c.clear();
   const Slide* slide = rotator_.current();
@@ -52,7 +70,14 @@ void Display::frame(const DisplayInput& in, Utc now, double dt, Canvas& c) {
     case Screen::Aircraft: if (v) drawAircraft(c, *v, t); break;
     case Screen::Deck: if (v) drawDeck(c, *v); break;
     case Screen::Pickup: if (v) drawPickup(c, *v, t); break;
-    case Screen::Alert: if (v) drawAlert(c, *v); break;
+    case Screen::Alert: if (v) drawAlert(c, *v, t); break;
+    case Screen::Following: drawFollowing(c, in.followed, static_cast<size_t>(t / 3)); break;
   }
-  if (rotator_.count() > 1 && rotator_.elapsed() < kWipeSeconds) drawWipe(c, rotator_.elapsed() / kWipeSeconds);
+  label_ -= dt;
+  if (label_ > 0 && slide->screen != Screen::Alert) {
+    std::string name = rotator_.held() ? screenName(slide->screen) : "AUTOMATIC";
+    if (rotator_.held() && v && active_.size() > 1) name += " " + v->person;
+    drawScreenName(c, name, rotator_.index(), rotator_.count(), !rotator_.held());
+  }
+  if (!rotator_.held() && rotator_.count() > 1 && rotator_.elapsed() < kWipeSeconds) drawWipe(c, rotator_.elapsed() / kWipeSeconds);
 }

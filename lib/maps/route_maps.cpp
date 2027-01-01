@@ -147,3 +147,21 @@ std::shared_ptr<const RouteMap> makeRouteMap(const std::string& from, const std:
   if (m->spans.empty()) m->spans.push_back({0, "", false});
   return m;
 }
+
+const char* zoneRule(const std::string& zone) {
+  for (int i = 0; i < kZoneCount; i++) if (zone == kZones[i]) return kZoneRules[i];
+  return nullptr;
+}
+
+std::string zoneNear(double lat, double lon) {
+  const Vec here = toVec(static_cast<float>(lat) * kRad, static_cast<float>(lon) * kRad);
+  const AirportRow* best = nullptr;
+  float least = 9;
+  for (const AirportRow* a = kAirports; a < kAirports + kAirportCount; a++) {
+    // A straight line through the ground is precise up close, where 1 - dot is not.
+    const Vec v = toVec(a->lat / kUnit * kRad, a->lon / kUnit * kRad);
+    const float dx = v.x - here.x, dy = v.y - here.y, dz = v.z - here.z, far = dx * dx + dy * dy + dz * dz;
+    if (far < least) least = far, best = a;
+  }
+  return best ? kZones[best->zone] : "";
+}

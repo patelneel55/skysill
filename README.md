@@ -22,7 +22,7 @@ It is designed for a 128 × 32 LED panel driven by an ESP32-S3. There is no app 
 | **Everyone** | Up to three people per screen, one line each |
 | **Overhead** | A radar of the planes near you, one at a time, with route, altitude and distance |
 
-If a flight is cancelled or diverted, an alert takes over the display. This needs a FlightAware key.
+If a flight is cancelled or diverted, an alert takes over the display until you press the button. This needs a FlightAware key.
 
 The Aircraft screen has six drawings: narrow-body (in three lengths), wide-body, turboprop, rear-engine jet, 747 and A380.
 
@@ -34,6 +34,27 @@ The Aircraft screen has six drawings: narrow-body (in three lengths), wide-body,
 - **Nobody flying:** it shows Overhead.
 - **Pickup** appears late in the flight, and only for people you've said you are collecting. Drive times come from road routes and don't include traffic, so you can add minutes to spare.
 - **Lost signal:** when no receiver can hear a plane, the display keeps counting down and estimates its altitude and speed.
+
+## The knob and the button
+
+There is one knob, which also clicks, and one button.
+
+| Action | What it does |
+|---|---|
+| **Turn the knob** | Moves through the screens, and stays on the one you choose |
+| **Click the knob** | Lets the display change by itself again |
+| **Hold the knob and turn it** | Changes the brightness, on any screen |
+| **Press the button** | Opens the menu, goes back a level, then closes it |
+| **Hold the button** | Goes straight back to live flights |
+
+| Menu | What's in it |
+|---|---|
+| **Flights** | Live flights, and **Follow a plane**: turn through the planes on the radar and hold the knob on one. It then joins your screens until it lands. |
+| **Clocks** | A **desk timer** from 5 to 95 minutes, flown as a flight, and a **world clock** for home and the cities people are flying to. Click it, then turn, to find a good hour to call. |
+| **Games** | **Land the plane**, with the knob as your height, and **Guess the tail**. |
+| **Scenes** | Night sky, sunset clouds and a runway at dusk. Click to show the time. |
+
+The timer keeps running while you do something else, and takes over the display when it's done. The design these follow is in [`docs/knob`](docs/knob).
 
 ## Settings on your phone
 
@@ -54,14 +75,14 @@ You need a C++17 compiler, `make` and `curl`. It has been run on macOS so far.
 make sim
 ```
 
-Then open <http://localhost:8032>. The page shows the display next to the phone page, starting with live flights. You can switch to sample flights to speed up time, delay, cancel or divert a flight, or go through first-time setup. Nothing is saved when you stop it.
+Then open <http://localhost:8032>. The page shows the display with its knob and button, next to the phone page, starting with live flights. You can switch to sample flights to speed up time, delay, cancel or divert a flight, or go through first-time setup. Nothing is saved when you stop it.
 
 | Command | What it does |
 |---|---|
 | `make test` | Runs the tests |
 | `make png` | Saves a picture of each screen to `build/png` |
 | `make gif` | Records the tour above again (needs `ffmpeg`) |
-| `make maps` | Rebuilds the map and airport data (needs Node.js) |
+| `make maps` | Rebuilds the map and airport data (needs Node.js). Run `make zones` after it, for the time zones |
 
 ## Where the data comes from
 
@@ -80,6 +101,7 @@ Skysill works without an account. The free route lists are sometimes wrong, so i
 ## What's left
 
 - Build it for the ESP32-S3 and drive a real panel.
+- Read the real knob and button. They work in the simulator, but nothing reads the hardware yet.
 - Save flights and settings, which are currently lost on every restart.
 - Test FlightAware with a real key. It is written from their documentation and tested against sample answers.
 - Host `web/locate.html`, so "Use my location" can use the phone's GPS. Until then you search for your address.
@@ -89,7 +111,7 @@ Skysill works without an account. The free route lists are sometimes wrong, so i
 
 | Folder | What's in it |
 |---|---|
-| `lib/` | Everything meant for the device: flight logic, drawing, data sources, maps and the settings API. It doesn't depend on Arduino or the desktop. |
+| `lib/` | Everything meant for the device: flight logic, drawing, the menu and its modes, data sources, maps and the settings API. It doesn't depend on Arduino or the desktop. |
 | `data/` | The phone page |
 | `desktop/` | The simulator and the picture and GIF tools |
 | `test/` | Tests, including pictures of the screens to compare against |

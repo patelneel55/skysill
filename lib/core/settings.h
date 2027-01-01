@@ -2,7 +2,7 @@
 #pragma once
 #include <cstdint>
 
-enum class Screen : uint8_t { Flight, Map, Aircraft, Deck, Pickup, Everyone, Overhead, Alert };
+enum class Screen : uint8_t { Flight, Map, Aircraft, Deck, Pickup, Everyone, Overhead, Alert, Following };
 
 struct Settings {
   double slideSeconds = 30;

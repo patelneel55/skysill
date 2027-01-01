@@ -138,3 +138,14 @@ FlightView makeView(const TrackedFlight& f, Utc now) {
   v.leaveInMin = v.minutesLeft - std::max(0, f.driveMin);
   return v;
 }
+
+std::vector<std::string> FollowedPlane::facts() const {
+  std::vector<std::string> out;
+  if (flight.landed()) return {"LANDED"};
+  if (lost && !hasRoute) return {"OUT OF RANGE"};
+  if (!lost) out.push_back(withCommas(distanceMi) + " MI FROM YOU");
+  out.push_back(withCommas(flight.altFt) + " FT");
+  if (flight.speedMph > 0) out.push_back(withCommas(flight.speedMph) + " MPH");
+  if (hasRoute) out.push_back(flight.minutesLeft ? "LANDS IN " + hoursMinutes(flight.minutesLeft) : "LANDING");
+  return out;
+}

@@ -11,5 +11,10 @@ struct Airport {
 };
 bool findAirport(const std::string& iata, Airport& out);
 
+// For utcOffset(). Null for a zone that no airport is in.
+const char* zoneRule(const std::string& zone);
+// The zone of the closest airport, which is close enough for a clock.
+std::string zoneNear(double lat, double lon);
+
 // Null when either airport is unknown.
 std::shared_ptr<const RouteMap> makeRouteMap(const std::string& originIata, const std::string& destIata);

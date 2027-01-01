@@ -28,4 +28,6 @@ extern const int kRegionCount;
 extern const AirportRow kAirports[];  // sorted by code
 extern const int kAirportCount;
 extern const char* const kZones[];  // IANA time zone names
+extern const char* const kZoneRules[];  // the rule for each, see core/timezone.h
+extern const int kZoneCount;
 }  // namespace world

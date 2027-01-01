@@ -8,8 +8,10 @@
 
 #include "codes.h"
 #include "geo.h"
+#include "mode_screens.h"
 #include "route_maps.h"
 #include "screens.h"
+#include "timezone.h"
 #include "web_data.h"
 
 namespace {
@@ -126,6 +128,7 @@ void App::wantLogo(const std::string& airline, Utc now) {
 void App::setHome(Place p) {
   home_ = std::move(p);
   homeVersion_++;
+  homeZone_ = home_.known() ? zoneNear(home_.lat, home_.lon) : "";
   drives_.clear();
   for (auto it = asked_.begin(); it != asked_.end();) it = it->first[0] == 'd' ? asked_.erase(it) : std::next(it);
 }
@@ -201,12 +204,15 @@ void App::refresh(Utc now) {
     f.logo = found != logos_.end() ? found->second : nullptr;
     in_.flights.push_back(f);
   }
-  // Planes overhead show when nobody is flying, so that is when to ask for them.
+  // Planes overhead show when nobody is flying, or when someone is choosing one
+  // to follow, so that is when to ask for them.
   const bool idle = std::none_of(in_.flights.begin(), in_.flights.end(), [&](const TrackedFlight& f) { return isActive(f, now, in_.settings) || needsAlert(f); });
   Overhead up;
-  if (home_.known()) up = source_.overhead(home_.lat, home_.lon, in_.settings.overheadRadiusMi, idle && in_.settings.enabled(Screen::Overhead), now);
+  const bool choosing = modes_.mode() == Mode::Follow && !followed_.on;
+  if (home_.known()) up = source_.overhead(home_.lat, home_.lon, in_.settings.overheadRadiusMi, choosing || (idle && in_.settings.enabled(Screen::Overhead)), now);
   in_.overhead = std::move(up.planes);
   in_.overheadKnown = up.known;
+  refreshFollowed(now);
   dimmed_ = isNight(now);
 }
 
@@ -217,14 +223,167 @@ bool App::isNight(Utc now) const {
 }
 
 void App::frame(Utc now, double dt, Canvas& c) {
+  now_ = now;
   refresh(now);
-  if (setup_ == Setup::Done) return display_.frame(in_, now, dt, c);
+  const auto inputs = controls_.update(dt);  // taken even during setup, so they do not pile up
+  if (setup_ == Setup::Done) {
+    refreshClocks(now);
+    for (const Input& i : inputs) act(i);
+    const bool alert = alerting();
+    modes_.step(dt, alert);
+    if (alert || (modes_.mode() == Mode::Live && !modes_.menuOpen())) display_.frame(in_, now, dt, c);
+    else modes_.draw(c, modeInput());
+    if ((brightnessShown_ -= dt) > 0) drawBrightness(c, static_cast<int>(brightness() * 100 + .5));
+    return;
+  }
   c.clear();
   if (setup_ == Setup::Connecting) return drawMessage(c, {}, "CONNECTING TO", upper(wifi_).substr(0, 21), "ONE MOMENT");
   if (setup_ == Setup::Connected) return drawMessage(c, {std::string("http://") + kAddress, "", ""}, "SCAN TO FINISH", upper(kAddress), "OR OPEN ON PHONE");
   // The password keeps the home Wi-Fi password private while it is being sent.
   drawMessage(c, {std::string("WIFI:T:WPA;S:") + kSetupNetwork + ";P:", setupPassword_, ";;"},
               wifiFailed_ ? "TRY AGAIN" : "SCAN TO SET UP", kSetupNetwork, "PASSWORD " + setupPassword_);
+}
+
+/* ---- the knob and the button ---- */
+
+bool App::alerting() const { return std::any_of(in_.flights.begin(), in_.flights.end(), needsAlert); }
+
+ModeInput App::modeInput() const {
+  return {in_.overhead, in_.overheadKnown, in_.settings.overheadRadiusMi, in_.following ? &in_.followed : nullptr, cities_, localMinute_, controls_.holding()};
+}
+
+void App::act(const Input& i) {
+  if (i.gesture == Gesture::HeldTurn) {  // the same everywhere
+    int& b = dimmed_ ? nightBrightness_ : brightness_;
+    b = std::clamp(((b + 5) / 10 + i.by) * 10, 10, 100);
+    brightnessShown_ = 1.3;
+    return;
+  }
+  if (alerting()) {
+    if (i.gesture == Gesture::Press) dismiss();
+    return;
+  }
+  const Slide* slide = display_.rotator().current();
+  const bool live = modes_.mode() == Mode::Live && !modes_.menuOpen();
+  switch (i.gesture) {
+    case Gesture::Press: modes_.press(); break;
+    case Gesture::ButtonHold:
+      modes_.home();
+      display_.resume();
+      break;
+    case Gesture::Turn:
+      if (live && slide && slide->screen == Screen::Overhead && display_.rotator().count() == 1) {
+        // The radar is all there is, so the knob goes through its planes.
+        modes_.openFollow(display_.planeShown(), in_.overhead);
+        modes_.turn(i.by, modeInput());
+      } else if (live) display_.turn(i.by);
+      else modes_.turn(i.by, modeInput());
+      break;
+    case Gesture::Click:
+      if (live && slide && (slide->screen == Screen::Overhead || slide->screen == Screen::Following)) modes_.openFollow(display_.planeShown(), in_.overhead);
+      else if (live) display_.resume();
+      else {
+        modes_.click(modeInput());
+        if (modes_.mode() == Mode::Live && !modes_.menuOpen()) display_.resume();
+      }
+      break;
+    case Gesture::LongHold:
+      if (modes_.mode() == Mode::Follow && !modes_.menuOpen()) startOrStopFollowing();
+      break;
+    case Gesture::HeldTurn: break;
+  }
+}
+
+// Only the alert on screen. The phone page still lists the flight.
+void App::dismiss() {
+  const Slide* slide = display_.rotator().current();
+  if (!slide || slide->screen != Screen::Alert) return;
+  for (auto& e : entries_) if (e.flight.id == slide->flightId) e.flight.dismissed = true;
+  for (auto& f : in_.flights) if (f.id == slide->flightId) f.dismissed = true;
+}
+
+void App::startOrStopFollowing() {
+  if (followed_.on) {
+    followed_ = {};
+    in_.following = false;
+    return modes_.say("STOPPED", "FOLLOWING", false);
+  }
+  const OverheadPlane* p = modes_.chosen(in_.overhead);
+  if (!p) return;
+  if (p->callsign.empty()) return modes_.say("NO CALLSIGN", "CAN'T FOLLOW", false);
+  followed_ = {};
+  followed_.on = true;
+  followed_.plane = *p;
+  followed_.since = now_;
+  TrackedFlight& f = followed_.flight;
+  f.flightNo = p->name, f.callsign = p->callsign, f.type = p->type, f.origin = p->origin, f.dest = p->dest;
+  modes_.say("FOLLOWING", p->name, true);
+  refreshFollowed(now_);
+}
+
+void App::refreshFollowed(Utc now) {
+  in_.following = followed_.on;
+  if (!followed_.on) return;
+  constexpr int kLostSec = 5 * 60, kForgetSec = 45 * 60;
+  TrackedFlight& f = followed_.flight;
+  const PlaneSighting s = source_.sight(f.callsign, now);
+  if (s.airborne) followed_.last = s;
+  if (followed_.key.empty() && !s.match.key.empty()) {
+    const FlightMatch& m = s.match;
+    followed_.key = m.key;
+    f.origin = m.origin, f.dest = m.dest, f.registration = m.registration, f.shape = m.shape;
+    f.actDep = s.tookOff, f.estArr = s.lands, f.updatedAt = now;
+  }
+  const bool route = !followed_.key.empty();
+  if (route) source_.refresh(followed_.key, f, now);
+  const PlaneSighting& last = followed_.last;
+  const Utc heard = std::max(last.at, followed_.since);
+  if (route ? !isActive(f, now, in_.settings) : now - heard > kForgetSec) {
+    followed_ = {};
+    in_.following = false;
+    return;
+  }
+
+  const std::string airline = airlineOf(f.flightNo);
+  wantLogo(airline, now);
+  f.tailColor = airlineColor(airline);
+  const auto logo = logos_.find(airline);
+  f.logo = logo != logos_.end() ? logo->second : nullptr;
+
+  FollowedPlane& out = in_.followed;
+  out.flight = makeView(f, now);
+  out.hasRoute = route;
+  out.lost = now - heard > kLostSec;
+  out.distanceMi = last.at ? milesBetween(home_.lat, home_.lon, last.lat, last.lon) : followed_.plane.distanceMi;
+  if (!route) {
+    out.flight.altFt = last.at ? last.altFt : followed_.plane.altFt;
+    out.flight.speedMph = last.speedMph;
+  }
+}
+
+// Home first, then wherever people are flying from and to, then a few that are
+// always there.
+void App::refreshClocks(Utc now) {
+  const auto minuteOf = [&](const char* rule) { return static_cast<int>(((now + utcOffset(rule, now)) / 60) % 1440); };
+  const char* here = zoneRule(homeZone_);
+  localMinute_ = here ? minuteOf(here) : static_cast<int>((now / 60 + utcOffsetMin_) % 1440);
+  cities_.clear();
+  cities_.push_back({"HOME", "", localMinute_});
+  const auto add = [&](const std::string& airport, const std::string& who) {
+    Airport a;
+    if (!findAirport(airport, a)) return;
+    const char* rule = zoneRule(a.zone);
+    const std::string name = upper(a.city);
+    if (!rule || !showable(name)) return;
+    for (const auto& c : cities_) if (c.name == name) return;
+    cities_.push_back({name, who, minuteOf(rule)});
+  };
+  for (const auto& f : in_.flights) {
+    if (f.actArr && now > f.actArr + 7 * 86400) continue;
+    add(f.dest, f.person);
+    add(f.origin, "");
+  }
+  for (const char* airport : {"JFK", "LAX", "LHR", "CDG", "DXB", "HND", "SYD"}) add(airport, "");
 }
 
 void App::startSetup(const std::string& setupPassword) {
@@ -239,6 +398,9 @@ void App::startSetup(const std::string& setupPassword) {
   setHome({});
   key_.clear();
   in_.settings = Settings{};
+  followed_ = {};
+  in_.following = false;
+  modes_ = Modes();
 }
 
 void App::wifiResult(bool connected) {

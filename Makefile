@@ -1,13 +1,13 @@
 # Desktop build. The same lib/ folders go into the ESP32 firmware.
 CXX ?= clang++
 CXXFLAGS ?= -O2 -g
-REQUIRED = -std=c++17 -Wall -Wextra -Ilib/core -Ilib/render -Ilib/maps -Ilib/app -Ilib/sources -Itest -MMD -MP
+REQUIRED = -std=c++17 -Wall -Wextra -Ilib/core -Ilib/render -Ilib/maps -Ilib/modes -Ilib/app -Ilib/sources -Itest -MMD -MP
 B = build
 LIB = $(patsubst %.cpp,$(B)/%.o,$(wildcard lib/*/*.cpp))
 PORT ?= 8032
 
-.PHONY: all test png gif sim extract maps clean
-TESTS = $(B)/test_core $(B)/test_live $(B)/test_app $(B)/test_golden
+.PHONY: all test png gif sim extract maps zones clean
+TESTS = $(B)/test_core $(B)/test_live $(B)/test_app $(B)/test_modes $(B)/test_golden
 all: $(B)/sim $(B)/render_png $(TESTS)
 
 test: $(TESTS)
@@ -15,6 +15,7 @@ test: $(TESTS)
 	$(B)/test_live
 	$(B)/test_app
 	@mkdir -p $(B)/mismatch
+	$(B)/test_modes test/golden_modes $(B)/mismatch
 	$(B)/test_golden test/golden $(B)/mismatch
 
 png: $(B)/render_png
@@ -31,9 +32,13 @@ sim: $(B)/sim
 
 extract:
 	node tools/extract.mjs
+	node tools/extract_modes.mjs
 
 maps:
 	node tools/build_maps.mjs
+
+zones:
+	node tools/build_zones.mjs
 
 clean:
 	rm -rf $(B)
@@ -43,6 +48,7 @@ $(B)/render_png: $(B)/desktop/render_png.o $(B)/desktop/png.o $(LIB)
 $(B)/record_tour: $(B)/desktop/record_tour.o $(LIB)
 $(B)/test_core: $(B)/test/test_core.o $(LIB)
 $(B)/test_app: $(B)/test/test_app.o $(LIB)
+$(B)/test_modes: $(B)/test/test_modes.o $(B)/desktop/png.o $(LIB)
 $(B)/test_live: $(B)/test/test_live.o $(LIB)
 $(B)/test_golden: $(B)/test/test_golden.o $(B)/desktop/png.o $(LIB)
 $(B)/sim $(B)/render_png $(B)/record_tour $(TESTS):

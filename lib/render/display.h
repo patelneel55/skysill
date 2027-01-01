@@ -12,6 +12,8 @@ struct DisplayInput {
   std::vector<OverheadPlane> overhead;
   bool overheadKnown = true;  // false while there is no recent answer
   Settings settings;
+  bool following = false;     // `followed` is a plane picked from the radar
+  FollowedPlane followed;
 };
 
 class Display {
@@ -19,6 +21,9 @@ class Display {
   // `now` picks what is true, `dt` is real seconds since the last frame.
   void frame(const DisplayInput&, Utc now, double dt, Canvas&);
   void next() { rotator_.next(); }
+  void turn(int by);  // choose a screen and stay on it
+  void resume();      // go back to changing by itself
+  const std::string& planeShown() const { return plane_; }  // name of the one on Overhead
   const Rotator& rotator() const { return rotator_; }
 
  private:
@@ -29,5 +34,6 @@ class Display {
   std::vector<FlightView> active_, alerts_;
   std::string plane_;  // the one overhead being described
   size_t planeIndex_ = 0;
+  double label_ = 0;  // seconds left to show which screen this is
   double planeTime_ = 0;
 };

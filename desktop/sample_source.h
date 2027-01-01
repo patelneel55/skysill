@@ -2,6 +2,7 @@
 // 2026. It reveals events only as the simulator's clock reaches them.
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <string>
@@ -36,8 +37,31 @@ class SampleSource : public FlightSource {
   Overhead overhead(double, double, double miles, bool, Utc) override {
     Overhead up{!offline, {}};
     if (planes && !offline)
-      for (const auto& p : fixtures::planes()) if (p.distanceMi <= miles) up.planes.push_back(p);
+      for (const auto& p : fixtures::planes()) if (p.distanceMi <= miles) up.planes.push_back(p), up.planes.back().callsign = p.name;
     return up;
+  }
+
+  // The planes overhead fly on in a straight line once someone follows them.
+  PlaneSighting sight(const std::string& callsign, Utc now) override {
+    PlaneSighting out;
+    if (offline) return out;
+    for (const auto& p : fixtures::planes()) {
+      if (p.name != callsign) continue;
+      const Utc since = followedAt_.emplace(callsign, now).first->second;
+      const std::string key = "overhead-" + callsign;
+      if (!live_.count(key)) {
+        live_[key] = fixtures::story(0, "", callsign.c_str(), callsign.c_str(), p.type.c_str(), "N000SK", p.origin.c_str(), p.dest.c_str(), since - 70 * 60, 130, 0, 0);
+      }
+      out.match.key = key, out.match.flightNo = out.match.callsign = callsign, out.match.type = p.type;
+      out.match.origin = p.origin, out.match.dest = p.dest;
+      out.tookOff = since - 70 * 60, out.lands = since + 60 * 60;
+      out.airborne = now < out.lands;
+      out.at = std::min(now, out.lands);
+      const double miles = p.distanceMi + static_cast<double>(out.at - since) / 3600 * 420, b = p.bearing * 3.14159265 / 180;
+      out.lat = 40.744 + miles * std::cos(b) / 69, out.lon = -74.032 + miles * std::sin(b) / 52.4;
+      out.altFt = p.altFt, out.speedMph = 420;
+    }
+    return out;
   }
 
   LookupResult lookup(const std::string& number, const std::string& date, Utc now, bool = true) override {
@@ -114,4 +138,5 @@ class SampleSource : public FlightSource {
   bool hasKey_ = true;
   std::vector<TrackedFlight> base_;
   std::map<std::string, TrackedFlight> live_;
+  std::map<std::string, Utc> followedAt_;
 };

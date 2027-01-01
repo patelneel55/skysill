@@ -3,7 +3,7 @@
 <title>Display simulator</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--ink:light-dark(#141414,#f3f3f3);--soft:light-dark(#595959,#b5b5b5);--line:light-dark(#d9d9d9,#3a3a3a);--on:#ffc917}
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
 main{max-width:1240px;margin:auto;padding:20px}
 .panel{background:#0a0a0a;border-radius:8px;padding:clamp(6px,1.2vw,14px)}
@@ -24,11 +24,23 @@ input[type=range]{flex:1 1 260px;min-height:40px;accent-color:#c89400}
 p{margin:0 0 10px}.soft{color:var(--soft)}
 .cols{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:0 48px}@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
 iframe{width:100%;height:780px;border:1.5px solid var(--line);border-radius:20px;background:var(--bg)}
+#top{position:relative;width:min(300px,100%);height:64px;margin:0 0 0 auto;background:#17181a;border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none}
+#button,#knob{position:absolute;border:0;padding:0;min-height:0;touch-action:none}
+#button{left:16px;top:18px;width:128px;height:28px;border-radius:8px;background:#3a3e43;box-shadow:inset 0 2px #5a5f66,0 3px #050505}
+#button.down{transform:translateY(3px);box-shadow:inset 0 2px #4a4e54}
+#knob{right:36px;top:-8px;width:80px;height:80px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#44484e,#1d1f21 75%);box-shadow:0 0 0 2px #050505,0 4px 10px #0006;cursor:grab}
+#knob::after{content:"";position:absolute;left:38px;top:8px;width:4px;height:18px;border-radius:2px;background:var(--on)}
+#knob.down{scale:.94}
+.controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:20px 32px;align-items:center;margin:24px 0}
+.controls p{margin:0}@media(max-width:700px){.controls{grid-template-columns:minmax(0,1fr)}#top{margin:0 auto}}
+#mode{font-weight:600}
 table{border-collapse:collapse}th{text-align:left;padding:3px 20px 3px 0}
 #lost{background:#b3261e;color:#fff;padding:8px 14px;border-radius:6px;margin-bottom:12px}
 </style></head><body><main>
 <div id="lost" role="alert" hidden>The simulator has stopped. Run <code>make sim</code> again.</div>
 <div class="panel"><canvas id="led" width="1536" height="384" role="img" aria-label="Simulated 128 by 32 LED display"></canvas></div>
+<div class="controls"><p><span id="mode"></span> <span class="soft">Press the button for the menu, or hold it for live flights. Drag around the knob to turn it, or tap to click. Hold it still, then turn, for brightness. Keyboard: arrows turn, Enter clicks, Shift and arrows change the brightness.</span></p>
+<div id="top"><button id="button" aria-label="Button: press for the menu, hold for live flights"></button><button id="knob" aria-label="Knob: arrow keys turn it, Enter clicks it"></button></div></div>
 <ul class="row" id="list" aria-label="Screens in rotation"></ul>
 
 <div class="cols">
@@ -64,6 +76,8 @@ const html = (el, s) => { if (el.dataset.s !== s) { const f = document.activeEle
 const btn = (label, what, value, id, pressed) => `<button data-do="${what}" data-value="${value}" data-id="${id}" data-k="${what}${id}-${label}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`}>${label}</button>`;
 
 function list(s) {
+  $('mode').textContent = s.mode === 'MENU' ? 'Menu.' : s.mode[0] + s.mode.slice(1).toLowerCase() + '.';
+  $('list').hidden = !s.showing;
   html($('list'), s.playlist.length ? s.playlist.map((p, i) => `<li${i === s.index ? ' class="now"' : ''}>${p.screen}${p.who ? ' · ' + p.who : ''} · ${p.seconds}s</li>`).join('') : '<li>Nothing to show, so the display is off</li>');
 }
 function show(s) {
@@ -86,6 +100,57 @@ $('time').onpointerdown = () => dragging = true;
 addEventListener('pointerup', () => dragging = false);
 $('time').oninput = e => cmd('clock', e.target.value);
 document.onclick = e => { const b = e.target.closest('[data-do]'); if (!b) return; cmd(b.dataset.do, b.dataset.value, b.dataset.id).then(() => { if (/live|reset|firsttime/.test(b.dataset.do)) $('phone').src = '/device'; }); };
+
+// The knob and button. Each event waits for the one before, so they arrive in order.
+let sent = Promise.resolve(), angle = 0;
+const tell = (what, value) => sent = sent.then(() => cmd(what, value));
+const turn = by => { angle += by * 18; $('knob').style.rotate = angle + 'deg'; tell('turn', by); };
+const hold = (id, down) => { $(id).classList.toggle('down', down); tell(id, down ? 1 : 0); };
+for (const id of ['knob', 'button']) {
+  const el = $(id);
+  let drag = null;
+  const at = e => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180 / Math.PI; };
+  // A turn right away is only a turn. The knob counts as pushed in once it has been still for a moment.
+  const push = () => { if (drag && !drag.pushed) { drag.pushed = true; hold(id, true); } };
+  el.onpointerdown = e => {
+    if (e.button) return;
+    el.setPointerCapture(e.pointerId);
+    drag = {angle: at(e), x: e.clientX, y: e.clientY, sum: 0};
+    if (id === 'button') push(); else drag.wait = setTimeout(push, 160);
+  };
+  el.onpointermove = e => {
+    if (!drag || id === 'button') return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+    drag.moved = true;
+    clearTimeout(drag.wait);
+    const now = at(e);
+    drag.sum += (now - drag.angle + 540) % 360 - 180;
+    drag.angle = now;
+    while (Math.abs(drag.sum) >= 18) { const by = Math.sign(drag.sum); drag.sum -= by * 18; turn(by); }
+  };
+  el.onpointerup = el.onpointercancel = e => {
+    if (!drag) return;
+    clearTimeout(drag.wait);
+    if (!drag.pushed && !drag.moved && e.type === 'pointerup') push();
+    if (drag.pushed) hold(id, false);
+    drag = null;
+  };
+  el.oncontextmenu = e => e.preventDefault();
+  el.onkeydown = e => {
+    const by = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[e.key];
+    if (id === 'knob' && by) {
+      e.preventDefault();
+      if (e.shiftKey && !el.keyHeld) { el.keyHeld = true; hold(id, true); }
+      turn(by);
+    } else if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); el.keyDown = true; hold(id, true); }
+  };
+  el.onkeyup = e => {
+    if (el.keyHeld && e.key === 'Shift') { el.keyHeld = false; hold(id, false); }
+    if (el.keyDown && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.keyDown = false; hold(id, false); }
+  };
+  el.onblur = () => { if (el.keyHeld || el.keyDown) { el.keyHeld = el.keyDown = false; hold(id, false); } };
+}
+$('knob').addEventListener('wheel', e => { e.preventDefault(); if (Math.abs(e.deltaY) > 3) turn(Math.sign(e.deltaY)); }, {passive: false});
 
 async function frames() {
   try {

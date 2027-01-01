@@ -248,6 +248,41 @@ void fromCruiseToLanding() {
   CHECK_EQ(b.web.count("callsign/UAL1149"), asked);  // done with it
 }
 
+// A plane picked from the radar, followed wherever it goes.
+void sightings() {
+  Bench b;
+  b.source.setKey("secret");  // and the key is never spent on it
+  b.web.answers["vrs-standing-data"] = {200, route("SFO", "EWR")};
+  b.web.answers["v2/callsign/UAL1149"] = {200, plane("UAL1149", 41.83, -88.34, 37000, 470, 86, 0)};
+  const auto see = [&](const char* callsign, int seconds) {
+    for (int i = 0; i < seconds; i++, b.now++) b.source.sight(callsign, b.now), b.web.deliver();
+    return b.source.sight(callsign, b.now);
+  };
+  CHECK(!b.source.sight("UAL1149", b.now).airborne);  // no answer yet
+  PlaneSighting s = see("UAL1149", 60);
+  CHECK(s.airborne && s.at > kNow);
+  CHECK_EQ(s.match.origin + s.match.dest, "SFOEWR");
+  CHECK_EQ(s.match.flightNo, "UA1149");
+  CHECK(has(s.match.key, "|2026-12-30|"));  // it left San Francisco yesterday
+  CHECK(s.tookOff < b.now - 3 * 3600 && s.lands > b.now + 80 * 60 && s.lands < b.now + 115 * 60);
+  CHECK_EQ(s.altFt, 37000.0);
+  CHECK(b.web.count("v2/callsign/UAL1149") <= 4);  // about every 30 seconds
+  CHECK_EQ(b.web.count("aeroapi"), 0);
+
+  // Out of range: it says when it was last heard.
+  const Utc heard = s.at;
+  b.web.answers["v2/callsign/UAL1149"] = {200, R"({"ac":[]})"};
+  s = see("UAL1149", 120);
+  CHECK(!s.airborne && s.at >= heard && s.at < b.now - 60);
+
+  // A private plane sends its registration. There is no route to look up.
+  b.web.answers["v2/callsign/N12114"] = {200, plane("N12114", 40.8, -74.1, 2500, 110, 20, 0)};
+  const int routes = b.web.count("vrs-standing-data");
+  s = see("N12114", 60);
+  CHECK(s.airborne && s.match.key.empty() && !s.lands);
+  CHECK_EQ(b.web.count("vrs-standing-data"), routes);
+}
+
 // Added a day ahead with a stale route; the plane turns out to fly another.
 void routeCorrectedInTheAir() {
   Bench b;
@@ -356,6 +391,7 @@ int main() {
   busySky();
   wrongRoutes();
   fromCruiseToLanding();
+  sightings();
   routeCorrectedInTheAir();
   withFlightAware();
   staysWithinBudget();

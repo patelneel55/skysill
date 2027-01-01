@@ -33,6 +33,7 @@ class LiveSource : public FlightSource {
   void setKey(const std::string& key) override;
   std::string keyProblem() const override { return keyProblem_; }
   void refresh(const std::string& key, TrackedFlight&, Utc now) override;
+  PlaneSighting sight(const std::string& callsign, Utc now) override;
   Overhead overhead(double lat, double lon, double miles, bool wanted, Utc now) override;
 
   static constexpr int kMonthlyCap = 900;  // of FlightAware's paid lookups

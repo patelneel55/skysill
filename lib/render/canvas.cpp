@@ -20,6 +20,7 @@ void Canvas::blend(int x, int y, Rgb c, double alpha) {
 
 void Canvas::text(const Font& f, const std::string& s, int x, int y, Rgb c, Align align) {
   if (align == Align::Right) x -= textWidth(f, s);
+  if (align == Align::Center) x -= roundHalfUp(textWidth(f, s) / 2.0);
   for (const char raw : s) {
     const unsigned char ch = raw;
     const uint16_t* rows = f.rows + (ch >= 32 && ch < 127 ? ch - 32 : 0) * f.height;

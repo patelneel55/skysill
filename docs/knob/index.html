@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skysill knob and button</title>
+<meta name="claude:search" content="Interactive mock-ups of a walnut desk flight display with a 128 by 32 LED matrix, a rotary knob and one button. Turn, click and hold the on-screen knob to try seven modes: tracked flights, following a plane from the radar, a desk timer, a world clock, a landing game, an airline tail quiz and ambient scenes. The button opens a menu with four folders. Yellow airport-sign look with a live LED preview of every feature.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--ink:light-dark(#141414,#f3f3f3);--soft:light-dark(#555,#b9b9b9);--line:light-dark(#d5d5d5,#3a3a3a);--sign:#ffc917}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,Arial,sans-serif;overflow-x:clip}
+.w{max-width:1160px;margin:auto;padding:0 20px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,4.2vw,46px);line-height:1.05;font-weight:800}h2{font-size:28px;line-height:1.1;font-weight:800}h3{font-size:18px;line-height:1.25;font-weight:800}
+p{max-width:64ch}canvas{display:block;width:100%;aspect-ratio:4}
+button{font:600 16px/1.2 Overpass,Arial,sans-serif;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid #0a58ff;outline-offset:3px}
+header{background:var(--sign);color:#141414;padding:28px 0 32px}
+
+/* The display, in the case's real proportions: 347 x 105 mm */
+#case{position:relative;margin:clamp(34px,6vw,64px) auto 0;padding-bottom:2.6%}
+.wood{aspect-ratio:347/105;padding:1.585% ;border-radius:4.47%/14.76%;background:repeating-linear-gradient(0.6deg,#0000 0 5px,#3a1c0c30 5px 6px,#0000 6px 11px,#ffd0a014 11px 12px),linear-gradient(#94603f,#6f432a 22%,#63391f 78%,#472613);box-shadow:inset 0 2px 1px #d9a27a80,inset 0 -3px 4px #2a120680}
+.glass{height:100%;border-radius:3.1%/11.2%;background:#0b0b0c;display:grid;place-items:center;overflow:hidden}
+.glass canvas{width:95.24%}
+.foot{position:absolute;bottom:0;width:4.4%;height:9%;background:#141414;z-index:-1;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%)}
+#case{z-index:0;isolation:isolate}
+.plate,.cap,.dial{position:absolute;background:#17181a}
+.plate{bottom:calc(100% - 1px);right:7.93%;width:23.05%;height:3px;border-radius:2px 2px 0 0}
+.cap{bottom:100%;right:19.3%;width:9.8%;height:clamp(5px,.9vw,9px);border-radius:3px 3px 0 0;transition:transform .08s}
+.dial{bottom:calc(100% + 1px);right:10.5%;width:4.03%;height:clamp(14px,3.4vw,38px);border-radius:3px 3px 0 0;background:repeating-linear-gradient(90deg,#0c0d0e 0 2px,#3a3d41 2px 4px);transition:transform .08s}
+.down .cap,.kdown .dial{transform:translateY(3px)}
+
+.desk{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:28px 48px;margin-top:26px;align-items:start}
+#strip{position:relative;aspect-ratio:80/17;background:#17181a;border-radius:14px;touch-action:none;user-select:none;-webkit-user-select:none}
+#btn,#knob{position:absolute;border:0;padding:0;touch-action:none}
+#btn{left:5%;top:0;width:45%;height:100%;background:none}
+#btn::before{content:"";position:absolute;inset:27% 3%;border-radius:8px;background:#34373b;box-shadow:inset 0 2px #55595f,0 3px 0 #050505;transition:transform .08s}
+.down #btn::before{transform:translateY(3px);box-shadow:inset 0 2px #44484d}
+#knob{right:9%;top:50%;height:132%;aspect-ratio:1;translate:0 -50%;border-radius:50%;background:repeating-conic-gradient(#0b0c0d 0 4deg,#4a4e54 4deg 8deg);cursor:grab;transition:scale .08s}
+#knob::before{content:"";position:absolute;inset:8%;border-radius:50%;background:linear-gradient(#44484e,#26282b)}
+#knob::after{content:"";position:absolute;left:calc(50% - 2px);top:13%;width:4px;height:22%;border-radius:2px;background:var(--sign)}
+.kdown #knob{scale:.94}
+.cap2{position:relative;height:24px;font-size:15px;font-weight:600;margin-top:20px}.cap2 span{position:absolute;left:27.5%;translate:-50%}.cap2 span+span{left:77%}
+.how{font-size:15px;margin-top:10px}
+.top2{display:flex;gap:8px;align-items:start;justify-content:space-between}.top2 span{display:flex;gap:8px;flex:none}
+.sq,.go{border:2px solid #141414;border-radius:6px;background:none;min-height:44px;padding:10px 14px}.sq{width:44px;padding:0;font-size:20px}
+.go{background:#141414;color:var(--sign)}
+#desc{margin-top:8px;min-height:4.5em}
+#acts{margin:14px 0 16px;border-top:2px solid #141414}
+.act{display:grid;grid-template-columns:118px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:52px;border-bottom:1px solid #14141440}
+.act b{font-weight:800}.act i{display:flex;gap:6px;font-style:normal}
+.act button{border:2px solid #141414;background:none;border-radius:6px;min-width:44px;min-height:44px;padding:0 12px}
+.act button:active,.sq:active{background:#141414;color:var(--sign)}
+.fix{color:#4a3a00}
+.runs{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}.runs .o{border:2px solid #141414;border-radius:6px;background:none;min-height:44px;padding:10px 14px}
+
+main{padding:44px 0 56px}main>.w>p{margin-top:8px}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:26px 24px;margin:16px 0 40px}
+main h2{margin-top:0}.set+h2{padding-top:26px;border-top:3px solid var(--ink)}
+.card{display:block;border:0;background:none;padding:0;text-align:left;width:100%}
+.card span{display:block;background:#0b0b0c;border-radius:9px;padding:9px;border:4px solid #6f432a}
+.card strong{display:block;margin-top:10px;font-weight:800;font-size:18px;text-decoration:underline;text-decoration-color:var(--sign);text-decoration-thickness:3px;text-underline-offset:5px}
+.card[aria-current=true] span{border-color:var(--sign)}
+.note{font-size:15px;color:var(--soft)}
+@media(max-width:820px){.desk{grid-template-columns:minmax(0,1fr);gap:22px}#strip{max-width:400px;margin-inline:auto}.cap2,.how{max-width:400px;margin-inline:auto}#desc{min-height:0}.runs{max-width:400px;margin-inline:auto}
+#case{position:sticky;top:26px;z-index:2}#case::before{content:"";position:absolute;inset:-34px -20px 0;background:var(--sign);z-index:-2}}
+@media(max-width:480px){.act{grid-template-columns:96px minmax(0,1fr) auto;gap:8px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto!important}}
+</style></head><body>
+<header><div class="w">
+<h1>Skysill with a knob and a button</h1>
+<div id="case"><div class="plate"></div><div class="cap"></div><div class="dial"></div><div class="foot" style="left:17.5%"></div><div class="foot" style="right:17.5%"></div>
+<div class="wood"><div class="glass"><canvas id="led" role="img" aria-label="LED display"></canvas></div></div></div>
+<div class="desk">
+<div><div id="strip"><button id="btn" aria-label="Button: press for the menu, hold for live flights"></button><button id="knob" aria-label="Knob: arrow keys turn it, Enter clicks it"></button></div>
+<div class="cap2"><span>Button</span><span>Knob</span></div>
+<p class="how">This is the strip on top of the case. Drag around the knob to turn it, tap to click, or keep it held and then turn.</p>
+<div class="runs"><button class="go" id="demo">Show me</button><button class="o" id="extra"></button><button class="o" id="pause">Pause</button></div></div>
+<div><div class="top2"><h2 id="name"></h2><span><button class="sq" id="prev" aria-label="Previous feature">←</button><button class="sq" id="next" aria-label="Next feature">→</button></span></div>
+<p id="desc"></p><div id="acts"></div></div>
+</div></div></header>
+<main><div class="w" id="gal"></div><div class="w"><p class="note">Overhead planes, Maya’s flight and Arjun’s flight are samples. The world clock uses real time. Leah’s flight replays UA2834 from Phoenix to Newark, with made-up speed and altitude.</p></div></main>
+<script src="led.js"></script><script src="features.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const masks={};
+function mask(k){if(masks[k])return masks[k];const c=mk(128*k,32*k),m=c.getContext('2d');m.fillStyle='#0b0b0c';m.fillRect(0,0,c.width,c.height);m.globalCompositeOperation='destination-out';for(let y=0;y<32;y++)for(let x=0;x<128;x++){m.beginPath();m.arc((x+.5)*k,(y+.5)*k,k*(k<5?.56:.43),0,7);m.fill()}return masks[k]=c}
+const buf=mk(128,32),bx=buf.getContext('2d',{willReadFrequently:true});
+function show(cv,paint,dim=1){const k=Math.max(2,Math.round((cv.clientWidth||320)*Math.min(3,devicePixelRatio||1)/128));if(cv.width!==128*k){cv.width=128*k;cv.height=32*k}
+ g=bx;g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,128,32);paint();const o=cv.getContext('2d');o.imageSmoothingEnabled=false;o.globalAlpha=1;o.drawImage(buf,0,0,cv.width,cv.height);if(dim<1){o.fillStyle='rgba(0,0,0,'+(1-dim)+')';o.fillRect(0,0,cv.width,cv.height)}
+ o.drawImage(mask(k),0,0)}
+
+let f,s,t=0,ang=0,bright=100,bs=-1,menu=null,run=!calm,demo=null,last=0,q=0;
+const say={turn:'Turn knob',click:'Click knob',hold:'Hold knob',hturn:'Hold and turn'};
+const title=x=>x.toUpperCase();
+function open(id,arg){f=F.find(x=>x.id===id)||F[0];s=f.make(arg);t=0;menu=null;demo=null;
+ $('name').textContent=f.n;$('desc').textContent=f.d;$('extra').hidden=!f.extra;$('extra').style.display=f.extra?'':'none';if(f.extra)$('extra').textContent=f.extra[0];
+ const row=(k,b,d,btn)=>`<div class="act${k==='press'||k==='menu'?' fix':''}"><b>${b}</b><span>${d}</span><i>${btn}</i></div>`,one=(k,b,l)=>`<button data-k="${k}" aria-label="${b}">${l}</button>`;
+ $('acts').innerHTML=f.a.map(([k,d])=>row(k,say[k],d,k==='turn'||k==='hturn'?one(k+'-',say[k]+' left','−')+one(k+'+',say[k]+' right','+'):one(k,say[k],k==='hold'?'Hold':'Click'))).join('')+row('press','Press button','Open the menu, or go back a level',one('press','Press button','Press'))+row('menu','Hold button','Straight back to Live flights',one('menu','Hold button','Hold'));
+ document.querySelectorAll('.card').forEach(c=>c.setAttribute('aria-current',c.dataset.id===f.id&&(!c.dataset.x||+c.dataset.x===s.i)));
+ $('demo').textContent=demo?'Stop':'Show me';$('led').setAttribute('aria-label','LED display showing '+f.n)}
+function follow(r){if(!r)return;Array.isArray(r)?go(r[0],r[1]):go(r)}
+function go(id,arg){open(id,arg);try{history.replaceState(null,'','#'+id)}catch{}}
+const wake=()=>{if(!run){run=true;ui()}};
+const isNow=x=>x[1]===f.id&&(x[2]==null||x[2]===s.i);
+const A={
+ turn(d){ang+=d*18;if(menu!=null){const k=menu.g==null?'i':'j';menu[k]=clamp(menu[k]+d,0,(k==='i'?MENU:MENU[menu.g].items).length-1)}else f.turn?.(s,d,t)},
+ hturn(d){ang+=d*18;f.release?.(s);bright=clamp(bright+d*10,10,100);bs=q+1.3},
+ click(){flash('kdown');if(menu!=null){if(menu.g==null){menu.g=menu.i;menu.j=Math.max(0,MENU[menu.g].items.findIndex(isNow))}else{const[,id,x]=MENU[menu.g].items[menu.j];go(id,x)}return}follow(f.click?.(s,t))},
+ hold(){if(menu==null)f.hold?.(s)},release(){f.release?.(s)},
+ press(){flash('down');if(menu?.g!=null)menu.g=null;else if(menu)menu=null;else if(!f.back?.(s))menu={g:null,i:Math.max(0,MENU.findIndex(m=>m.items.some(isNow))),j:0}},
+ menu(){flash('down',500);go('controls')}};
+function flash(c,ms=130){document.body.classList.add(c);setTimeout(()=>document.body.classList.remove(c),ms)}
+function act(k){wake();if(k==='hold'){flash('kdown',1500);A.hold();setTimeout(A.release,1500);return}const m=/^(h?turn)([+-])$/.exec(k);m?A[m[1]](m[2]==='+'?1:-1):A[k]()}
+function spin(){$('knob').style.rotate=ang+'deg';document.querySelector('.dial').style.backgroundPositionX=ang*.22+'px'}
+$('acts').onclick=e=>{const b=e.target.closest('button');if(b){stop();act(b.dataset.k)}};
+
+// Knob: drag round to turn, tap to click, keep still to hold
+{let d=null;const K=$('knob'),at=e=>{const r=K.getBoundingClientRect();return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)*180/Math.PI};
+K.onpointerdown=e=>{stop();wake();try{K.setPointerCapture(e.pointerId)}catch{}d={a:at(e),x:e.clientX,y:e.clientY,sum:0,moved:false,held:false};document.body.classList.add('kdown');d.h=setTimeout(()=>{if(d&&!d.moved){d.held=true;A.hold()}},420)};
+K.onpointermove=e=>{if(!d)return;const a=at(e);let v=a-d.a;v=((v+540)%360)-180;if(!d.moved&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<6)return;if(!d.moved){d.moved=true;if(!d.held)document.body.classList.remove('kdown')}d.a=a;d.sum+=v;while(Math.abs(d.sum)>=18){const n=Math.sign(d.sum);d.sum-=n*18;d.held?A.hturn(n):A.turn(n)}};
+const up=c=>{if(!d)return;clearTimeout(d.h);document.body.classList.remove('kdown');const o=d;d=null;if(o.held)A.release();else if(!o.moved&&c)A.click()};
+K.onpointerup=()=>up(true);K.onpointercancel=()=>up(false);
+K.addEventListener('wheel',e=>{e.preventDefault();stop();wake();if(Math.abs(e.deltaY)>3)A[e.shiftKey?'hturn':'turn'](Math.sign(e.deltaY))},{passive:false});
+K.onkeydown=e=>{const n={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(n){e.preventDefault();stop();wake();A[e.shiftKey?'hturn':'turn'](n)}else if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();stop();wake();A.click()}};}
+// Button: press or hold
+{let h=0,held=false,on=false;const B=$('btn');
+B.onpointerdown=e=>{stop();wake();on=true;held=false;try{B.setPointerCapture(e.pointerId)}catch{}document.body.classList.add('down');h=setTimeout(()=>{held=true;A.menu()},500)};
+const up=c=>{if(!on)return;on=false;clearTimeout(h);document.body.classList.remove('down');if(!held&&c)A.press()};
+B.onpointerup=()=>up(true);B.onpointercancel=()=>up(false);
+B.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();stop();wake();A.press()}};}
+for(const i of['btn','knob'])$(i).oncontextmenu=e=>e.preventDefault();
+
+function stop(){if(demo){demo=null;$('demo').textContent='Show me'}}
+$('demo').onclick=()=>{if(demo){stop();return}wake();if(f.id==='follow')followed=null;open(f.id);if(f.auto)s.bot=true;demo={i:0,w:.5,x:f.demo};$('demo').textContent='Stop'};
+const code={'+':'turn+','-':'turn-',c:'click',m:'press',b:'hturn-',B:'hturn+',h:'hold'};
+function tick(dt){if(!demo)return;demo.w-=dt;if(demo.w>0)return;const c=demo.x[demo.i++];if(!c){stop();return}demo.w=c==='.'?.42:c==='h'?2:.2;if(code[c]){const keep=demo;act(code[c]);if(!demo){demo=keep;$('demo').textContent='Stop'}}}
+$('extra').onclick=()=>{stop();wake();menu=null;f.extra[1](s)};
+const jump=d=>go(F[wrap(F.indexOf(f)+d,F.length)].id);$('prev').onclick=()=>jump(-1);$('next').onclick=()=>jump(1);
+const ui=()=>{$('pause').textContent=run?'Pause':'Play'};$('pause').onclick=()=>{run=!run;ui()};
+
+function paint(){show($('led'),()=>{T=t;if(menu!=null)drawMenu(menu,q);else f.draw(s,t);if(bs>q){box(0,20,128,12);text('5x7','BRIGHTNESS',0,23,C.w);for(let i=1;i<=10;i++)box(58+i*6,24,4,5,i*10<=bright?C.a:C.l)}},.12+.88*bright/100);spin()}
+
+// Live previews of every feature
+$('gal').innerHTML=MENU.map(m=>`<h2>${m.n}</h2><div class="set">${m.items.map(([n,id,x])=>`<button class="card" data-id="${id}" data-x="${x??''}"><span><canvas></canvas></span><strong>${n}</strong></button>`).join('')}</div>`).join('');
+const pre={timer:x=>{x.run=true;x.left=17},land:x=>{x.st=1;x.bot=true},follow:x=>x.pre=true};
+const live=[...document.querySelectorAll('.card')].map(c=>{const x=F.find(y=>y.id===c.dataset.id),z=x.make(+c.dataset.x||0);pre[x.id]?.(z);return{c,cv:c.querySelector('canvas'),x,z,t:2,on:false}});
+$('gal').onclick=e=>{const c=e.target.closest('.card');if(c){go(c.dataset.id,+c.dataset.x||0);$('case').scrollIntoView({behavior:calm?'auto':'smooth',block:'center'})}};
+function preview(l,dt){l.t+=dt;l.x.step?.(l.z,dt);if((l.x.id==='land'&&l.z.st===2||l.x.id==='timer'&&l.z.done>4)){l.w=(l.w||0)+dt;if(l.w>2.5){l.w=0;l.z=l.x.make();pre[l.x.id](l.z)}}
+ show(l.cv,()=>{T=l.t;l.x.draw(l.z,l.t)})}
+const io=new IntersectionObserver(es=>es.forEach(e=>{const l=live.find(l=>l.cv===e.target);l.on=e.isIntersecting;if(l.on)preview(l,.01)}),{rootMargin:'80px'});live.forEach(l=>io.observe(l.cv));
+let acc=0,seen=true;const io2=new IntersectionObserver(e=>seen=e[0].isIntersecting);io2.observe($('led'));
+function loop(n){const dt=last?Math.min(.1,(n-last)/1000):0;last=n;q+=dt;if(run){t+=dt;T=t;f.step?.(s,dt);tick(dt)}if(seen)paint();if(run&&(acc+=dt)>.09){live.forEach(l=>l.on&&preview(l,acc));acc=0}requestAnimationFrame(loop)}
+addEventListener('hashchange',()=>open(location.hash.slice(1)));
+const start=d=>{open(location.hash.slice(1)||d?.id||'follow');live.forEach(l=>preview(l,.01));ui();requestAnimationFrame(loop)};
+window.claude?.hot?.snapshot?.(()=>({id:f.id}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start();
+window.mock={act,open:go,get s(){return s},get f(){return f.id},get menu(){return menu}};
+}
+</script></body></html>

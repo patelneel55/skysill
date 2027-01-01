@@ -28,7 +28,7 @@
 namespace {
 
 constexpr Utc kFirst = fixtures::kLeahDeparture - 4 * 3600, kLast = fixtures::kLeahArrival + 20 * 3600;
-const char* const kScreens[] = {"Flight", "Map", "Aircraft", "Flight deck", "Pickup", "Everyone", "Overhead", "Alert"};
+const char* const kScreens[] = {"Flight", "Map", "Aircraft", "Flight deck", "Pickup", "Everyone", "Overhead", "Alert", "Following"};
 
 enum class Start { Live, LiveFirstTime, Samples, SamplesFirstTime };
 
@@ -64,6 +64,9 @@ class World {
 
   bool command(const std::string& name, double value, int id) {
     if (name == "next") app_.display().next();
+    else if (name == "turn") app_.controls().turn(static_cast<int>(value));
+    else if (name == "knob") app_.controls().knob(value);
+    else if (name == "button") app_.controls().button(value);
     else if (live_) return false;
     else if (name == "clock") clock_ = std::clamp(value, static_cast<double>(kFirst), static_cast<double>(kLast));
     else if (name == "speed") speed_ = std::clamp(value, 0.0, 600.0);
@@ -87,7 +90,8 @@ class World {
   std::string json() {
     const Rotator& r = app_.display().rotator();
     std::ostringstream o;
-    o << "{\"live\":" << (live_ ? "true" : "false") << ",\"clock\":" << now() << ",\"first\":" << kFirst << ",\"last\":" << kLast << ",\"speed\":" << speed_
+    const bool showing = app_.modes().mode() == Mode::Live && !app_.modes().menuOpen();
+    o << "{\"mode\":\"" << (app_.modes().menuOpen() ? "MENU" : app_.modes().name()) << "\",\"showing\":" << (showing ? "true" : "false") << ",\"live\":" << (live_ ? "true" : "false") << ",\"clock\":" << now() << ",\"first\":" << kFirst << ",\"last\":" << kLast << ",\"speed\":" << speed_
       << ",\"offline\":" << (source_.offline ? "true" : "false") << ",\"planes\":" << (source_.planes ? "true" : "false")
       << ",\"index\":" << (r.current() ? static_cast<int>(r.index()) : -1) << ",\"playlist\":[";
     for (size_t i = 0; i < r.count(); i++) {
@@ -112,7 +116,7 @@ class World {
   // Brightness is a panel setting on the device, so it is applied here.
   std::string pixels() const {
     std::string s(reinterpret_cast<const char*>(canvas_.data()), Canvas::kBytes);
-    for (char& c : s) c = static_cast<char>(static_cast<uint8_t>(c) * app_.brightness());
+    for (char& c : s) c = static_cast<char>(static_cast<uint8_t>(static_cast<uint8_t>(c) * app_.brightness()));
     return s;
   }
 

@@ -21,15 +21,22 @@ constexpr int kPeoplePerPage = 3;
 // means there is nothing to show, so the display stays dark.
 //
 // With several people, each gets their Flight screen and one extra, which changes
-// every time around. `cycle` counts the times around.
+// every time around. `cycle` counts the times around. With `everything`, they get
+// all of their screens, for someone going through them with the knob.
+// `following` adds the plane picked from the radar.
 std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const std::vector<FlightView>& alerts,
-                                 const Settings&, unsigned cycle = 0);
+                                 const Settings&, unsigned cycle = 0, bool everything = false, bool following = false);
 
 // Steps through a playlist that may change at any moment.
 class Rotator {
  public:
   void update(const std::vector<Slide>& list, double dt);
   void next() { skip_ = true; }
+  // Someone is choosing with the knob: move, then stay there until release(),
+  // or until that screen is no longer there.
+  void step(int by) { steps_ += by, held_ = true; }
+  void release() { steps_ = 0, held_ = false, elapsed_ = .4; }  // its full time again, without the wipe
+  bool held() const { return held_; }
 
   const Slide* current() const { return list_.empty() ? nullptr : &list_[index_]; }
   const std::vector<Slide>& list() const { return list_; }
@@ -49,5 +56,6 @@ class Rotator {
   size_t index_ = 0;
   unsigned cycle_ = 0;
   double elapsed_ = 0;
-  bool skip_ = false;
+  bool skip_ = false, held_ = false;
+  int steps_ = 0;
 };

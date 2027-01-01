@@ -79,6 +79,11 @@ Position positionOf(JsonVariantConst a) {
   return p;
 }
 
+// Private planes broadcast their registration, which no route list has.
+bool isAirline(const std::string& callsign, const std::string& registration) {
+  return callsign.size() > 3 && std::isalpha(static_cast<unsigned char>(callsign[1])) && std::isalpha(static_cast<unsigned char>(callsign[2])) && callsign != plain(registration);
+}
+
 FlightMatch matchFor(const std::string& flightNo, const std::string& callsign, const std::string& date, const Leg& l) {
   FlightMatch m;
   m.key = callsign + "|" + date + "|" + l.from.code + "-" + l.to.code;
@@ -282,10 +287,11 @@ Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted,
   for (const Plane& p : planes_) {
     OverheadPlane o;
     o.name = flightNumberOf(p.id);
+    o.callsign = p.callsign;
     o.type = aircraftName(p.at.type);
     o.altFt = p.at.altFt, o.distanceMi = p.miles, o.bearing = p.bearing;
     bool done;
-    const bool scheduled = p.callsign.size() > 3 && std::isalpha(p.callsign[1]) && std::isalpha(p.callsign[2]) && p.callsign != plain(p.at.registration);
+    const bool scheduled = isAirline(p.callsign, p.at.registration);
     if (scheduled && (asking < 2 || routes_.count(p.callsign))) {
       const bool isNew = !routes_.count(p.callsign);
       if (const Leg* l = legFor(p.callsign, p.at, done)) o.origin = l->from.code, o.dest = l->to.code;
@@ -293,6 +299,27 @@ Overhead LiveSource::overhead(double lat, double lon, double miles, bool wanted,
     }
     out.planes.push_back(o);
   }
+  return out;
+}
+
+PlaneSighting LiveSource::sight(const std::string& callsign, Utc now) {
+  clock_ = now;
+  const Sighting& s = look(callsign, 30);
+  PlaneSighting out;
+  out.at = s.seen;
+  out.airborne = s.now.airborne;
+  if (!s.now.airborne) return out;
+  const Position& p = s.now;
+  out.lat = p.lat, out.lon = p.lon, out.altFt = p.altFt, out.speedMph = p.speedMph;
+  bool done;
+  const Leg* l = isAirline(callsign, p.registration) ? legFor(callsign, p, done) : nullptr;
+  if (!l) return out;
+  out.tookOff = s.answered - minutesSinceTakeoff(milesTo(l->from, p)) * kMinute;
+  out.lands = s.answered + minutesToLanding(milesTo(l->to, p), p.speedMph) * kMinute;
+  // The day it left, on the clock at the origin.
+  const std::string date = writeTime(out.tookOff + static_cast<Utc>(l->from.lon / 15 * kHour)).substr(0, 10);
+  out.match = matchFor(flightNumberOf(callsign), callsign, date, *l);
+  out.match.type = aircraftName(p.type), out.match.shape = aircraftShape(p.type), out.match.registration = p.registration;
   return out;
 }
 

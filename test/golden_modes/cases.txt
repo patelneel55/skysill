@@ -1,0 +1,54 @@
+# file screen seconds four-numbers names
+menu_1.ppm menu 0.3 0 0 0 0
+menu_2.ppm menu 1.7 0 1 0 0
+menu_3.ppm menu 1.7 0 1 1 0
+menu_4.ppm menu 1.3 1 0 0 0
+menu_5.ppm menu 1.7 1 1 0 0
+menu_6.ppm menu 1.7 1 1 1 0
+menu_7.ppm menu 2.3 2 0 0 0
+menu_8.ppm menu 1.7 2 1 0 0
+menu_9.ppm menu 1.7 2 1 1 0
+menu_10.ppm menu 3.3 3 0 0 0
+menu_11.ppm menu 1.7 3 1 0 0
+menu_12.ppm menu 1.7 3 1 1 0
+menu_13.ppm menu 1.7 3 1 2 0
+timer_1.ppm timer 0 25 1500 0 -1
+timer_2.ppm timer 0 25 1100 1 -1
+timer_3.ppm timer 0 25 1100 0 -1
+timer_4.ppm timer 0 50 61 1 -1
+timer_5.ppm timer 0 5 300 1 -1
+timer_6.ppm timer 0 25 0 0 0.8
+timer_7.ppm timer 0 95 0 0 3.3
+world_1.ppm world 2 0 0 0 0
+world_2.ppm world 2 389 0 0 0
+world_3.ppm world 2 390 0 0 0
+world_4.ppm world 2 765 0 0 0
+world_5.ppm world 2 1139 0 0 0
+world_6.ppm world 2 1140 0 0 0
+world_7.ppm world 2 1300 0 0 0
+world_8.ppm world 2 600 1 0 0
+world_9.ppm world 2 600 1 3 0
+world_10.ppm world 2 600 1 -9 0
+land_1.ppm land 0.5 0 0 0 0
+land_2.ppm land 1 0 0 0 0
+land_3.ppm land 2 1 30 9 0
+land_4.ppm land 3.3 1 90 26.5 0
+land_5.ppm land 1 2 95 0 0
+land_6.ppm land 1 2 0 0 0
+tails_1.ppm tails 0 0 0 -1 0 KLM DELTA QANTAS
+tails_2.ppm tails 0 0 2 0.5 0 KLM DELTA QANTAS
+tails_3.ppm tails 0 1 0 -1 0 KLM UNITED FEDEX
+tails_4.ppm tails 0 1 2 0.5 0 KLM UNITED FEDEX
+tails_5.ppm tails 0 2 0 -1 0 DELTA UNITED SOUTHWEST
+tails_6.ppm tails 0 2 2 0.5 0 DELTA UNITED SOUTHWEST
+tails_7.ppm tails 0 4 0 -1 0 FEDEX DELTA SOUTHWEST
+tails_8.ppm tails 0 4 2 0.5 0 FEDEX DELTA SOUTHWEST
+scene_1.ppm scene 0.05 0 0 0 0
+scene_2.ppm scene 3.4 0 0 0 0
+scene_3.ppm scene 47.3 0 0 0 0
+scene_4.ppm scene 0.05 1 0 0 0
+scene_5.ppm scene 3.4 1 0 0 0
+scene_6.ppm scene 47.3 1 0 0 0
+scene_7.ppm scene 0.05 2 0 0 0
+scene_8.ppm scene 3.4 2 0 0 0
+scene_9.ppm scene 47.3 2 0 0 0

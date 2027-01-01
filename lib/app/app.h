@@ -6,8 +6,10 @@
 #include <string>
 #include <vector>
 
+#include "controls.h"
 #include "display.h"
 #include "http.h"
+#include "modes.h"
 #include "source.h"
 
 constexpr const char* kProductName = "Skysill";
@@ -68,6 +70,10 @@ class App {
   const std::string& wifiPassword() const { return wifiPassword_; }  // only while connecting
   void wifiResult(bool connected);
 
+  // The knob and button. Whatever reads them reports here.
+  Controls& controls() { return controls_; }
+  const Modes& modes() const { return modes_; }
+
   Display& display() { return display_; }
   const DisplayInput& input() const { return in_; }
   const std::vector<Entry>& entries() const { return entries_; }
@@ -88,6 +94,22 @@ class App {
   void wantLogo(const std::string& airline, Utc now);
   bool mayAsk(const std::string& what, Utc now);
   bool isNight(Utc now) const;
+  bool alerting() const;
+  void act(const Input&);
+  void dismiss();
+  void startOrStopFollowing();
+  void refreshFollowed(Utc now);
+  void refreshClocks(Utc now);
+  ModeInput modeInput() const;
+
+  struct Followed {
+    bool on = false;
+    OverheadPlane plane;  // as it was when it was picked
+    TrackedFlight flight;
+    std::string key;      // empty while the route is unknown
+    PlaneSighting last;
+    Utc since = 0;
+  };
 
   FlightSource& source_;
   HttpClient* http_;
@@ -101,6 +123,14 @@ class App {
   Place home_;
   DisplayInput in_;
   Display display_;
+  Controls controls_;
+  Modes modes_;
+  Followed followed_;
+  Utc now_ = 0;
+  std::string homeZone_;
+  std::vector<ClockCity> cities_;
+  int localMinute_ = 0;
+  double brightnessShown_ = 0;  // seconds left to show it
   Setup setup_ = Setup::Done;
   std::string wifi_ = "Home", wifiPassword_, setupPassword_;
   bool wifiFailed_ = false;

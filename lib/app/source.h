@@ -29,6 +29,15 @@ struct Overhead {
   std::vector<OverheadPlane> planes;
 };
 
+// One plane, wherever it is now.
+struct PlaneSighting {
+  bool airborne = false;
+  Utc at = 0;  // when it was last heard in the air, 0 = not yet
+  double lat = 0, lon = 0, altFt = 0, speedMph = 0;  // from then
+  FlightMatch match;            // its key is empty while the route is unknown
+  Utc tookOff = 0, lands = 0;   // estimates, only with a route
+};
+
 class FlightSource {
  public:
   virtual ~FlightSource() = default;
@@ -40,6 +49,8 @@ class FlightSource {
   virtual void setKey(const std::string& key) = 0;
   virtual std::string keyProblem() const { return ""; }  // empty while the key works
   virtual void refresh(const std::string& key, TrackedFlight&, Utc now) = 0;
+  // For following a plane from the radar. Free, even with a FlightAware key.
+  virtual PlaneSighting sight(const std::string& callsign, Utc now) = 0;
   // Planes in the air within `miles`. Without `wanted`, nothing new is fetched.
   virtual Overhead overhead(double lat, double lon, double miles, bool wanted, Utc now) = 0;
 };

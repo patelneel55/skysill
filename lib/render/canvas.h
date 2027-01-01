@@ -19,7 +19,7 @@ extern const Font kSmall;   // 5x7
 extern const Font kMedium;  // 6x13
 extern const Font kLarge;   // 10x20
 
-enum class Align { Left, Right };
+enum class Align { Left, Right, Center };
 
 // Rounds halves up, like the simulator's JavaScript. std::round differs below zero.
 inline int roundHalfUp(double v) { return static_cast<int>(std::floor(v + 0.5)); }

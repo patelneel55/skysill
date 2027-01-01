@@ -387,15 +387,48 @@ void drawPickup(Canvas& c, const FlightView& v, double t) {
   c.text(kSmall, v.arrivalTemp, 128, 25, kBlue, Align::Right);
 }
 
-void drawAlert(Canvas& c, const FlightView& v) {
+void drawAlert(Canvas& c, const FlightView& v, double t) {
   const bool cancelled = v.phase == Phase::Cancelled;
   airlineMark(c, 0, 4, v);
   c.text(kSmall, v.flightNo, 28, 0, kWhite);
   c.text(kSmall, v.person, 128, 0, kAmber, Align::Right);
   c.text(kMedium, cancelled ? "CANCELLED" : "DIVERTED", 28, 8, kAmber);
-  if (cancelled) c.text(kSmall, v.origin + " TO " + v.dest, 28, 24, kGrey);
+  if (std::fmod(t, 6) >= 4) c.text(kSmall, "PRESS TO DISMISS", 28, 24, kWhite);
+  else if (cancelled) c.text(kSmall, v.origin + " TO " + v.dest, 28, 24, kGrey);
   else c.text(kSmall, v.divertedTo.empty() ? "NEW AIRPORT UNKNOWN" : "NOW GOING TO " + v.divertedTo, 28, 24, kGrey);
 }
+
+void drawFollowing(Canvas& c, const FollowedPlane& f, size_t fact) {
+  const FlightView& v = f.flight;
+  airlineMark(c, 0, 4, v);
+  c.text(kSmall, v.flightNo, 28, 0, kWhite);
+  c.text(kSmall, v.type, 128, 0, kBlue, Align::Right);
+  if (f.hasRoute) {
+    c.text(kMedium, v.origin, 28, 8, kWhite);
+    c.text(kMedium, v.dest, 128, 8, kWhite, Align::Right);
+    progressLine(c, 52, 102, 14, v.progress);
+  } else {
+    c.text(kSmall, "ROUTE UNKNOWN", 28, 12, kGrey);
+  }
+  static constexpr Rgb colors[] = {kGreen, kAmber, kBlue, kGreen};
+  const auto facts = f.facts();
+  fact %= facts.size();
+  c.text(kSmall, facts[fact], 28, 24, f.lost && facts.size() == 1 ? kGrey : colors[fact % 4]);
+}
+
+void drawScreenName(Canvas& c, const std::string& name, size_t index, size_t count, bool automatic) {
+  c.rect(0, 22, Canvas::W, 10, kBlack);
+  c.text(kSmall, name, 0, 24, automatic ? kGreen : kWhite);
+  const int n = static_cast<int>(count), left = Canvas::W - Canvas::textWidth(kSmall, name) - 4;
+  if (n * 4 <= left) {
+    for (int i = 0; i < n; i++) c.rect(Canvas::W - n * 4 + i * 4, 27, 2, 2, i == static_cast<int>(index) ? kAmber : Rgb(0x2c3448));
+    return;
+  }
+  const std::string place = std::to_string(index + 1) + "/" + std::to_string(n);
+  if (Canvas::textWidth(kSmall, place) <= left) c.text(kSmall, place, Canvas::W, 24, kAmber, Align::Right);
+}
+
+void drawSmallPlane(Canvas& c, int x, int y) { planeIcon(c, x, y); }
 
 void drawMessage(Canvas& c, const QrText& code, const std::string& above, const std::string& main, const std::string& below) {
   int x = 0;
