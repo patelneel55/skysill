@@ -3,12 +3,11 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
-#include <iterator>
 #include <sstream>
 
-#include "../desktop/png.h"
 #include "check.h"
 #include "fixtures/people.h"
+#include "picture.h"
 #include "screens.h"
 
 int main(int argc, char** argv) {
@@ -38,11 +37,10 @@ int main(int argc, char** argv) {
     else if (screen == "pickup") drawPickup(c, v[0], t);
     else CHECK(!"unknown screen");
 
-    std::ifstream ppm(dir + "/" + file, std::ios::binary);
-    const std::string raw((std::istreambuf_iterator<char>(ppm)), {});
-    CHECK(raw.size() > Canvas::kBytes);
-    if (raw.size() <= Canvas::kBytes) continue;
-    const auto* want = reinterpret_cast<const uint8_t*>(raw.data() + raw.size() - Canvas::kBytes);
+    const std::string picture = readPicture(dir + "/" + file);
+    CHECK(!picture.empty());
+    if (picture.empty()) continue;
+    const uint8_t* want = pixelsOf(picture);
     int most = 0, wrong = 0;
     for (size_t i = 0; i < Canvas::kBytes; i++) {
       const int d = std::abs(want[i] - c.data()[i]);
@@ -58,8 +56,7 @@ int main(int argc, char** argv) {
     if (most > allowed) {
       failures++;
       std::cerr << file << ": " << wrong << " values differ, by up to " << most << "\n";
-      writePng(out + "/" + file + ".ours.png", c.data(), 8);
-      writePng(out + "/" + file + ".simulator.png", want, 8);
+      writeMismatch(out + "/" + file, c, picture, "simulator");
     }
   }
   CHECK(cases > 0);

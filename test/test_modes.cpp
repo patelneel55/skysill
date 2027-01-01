@@ -4,16 +4,15 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
-#include <iterator>
 #include <set>
 #include <sstream>
 
-#include "../desktop/png.h"
 #include "../desktop/sample_source.h"
 #include "app.h"
 #include "check.h"
 #include "dates.h"
 #include "geo.h"
+#include "picture.h"
 #include "art.h"
 #include "clocks/alarm.h"
 #include "clocks/countdown.h"
@@ -840,11 +839,10 @@ void golden(const std::string& dir, const std::string& out) {
       CHECK(!"unknown screen");
     }
 
-    std::ifstream ppm(dir + "/" + file, std::ios::binary);
-    const std::string raw((std::istreambuf_iterator<char>(ppm)), {});
-    CHECK(raw.size() > Canvas::kBytes);
-    if (raw.size() <= Canvas::kBytes) continue;
-    const auto* want = reinterpret_cast<const uint8_t*>(raw.data() + raw.size() - Canvas::kBytes);
+    const std::string picture = readPicture(dir + "/" + file);
+    CHECK(!picture.empty());
+    if (picture.empty()) continue;
+    const uint8_t* want = pixelsOf(picture);
     const int allowed = screen == "dawn" ? 7 : blended.count(screen) ? 3 : 0;  // layers that each round
     int most = 0, wrong = 0, moved = 0;  // moved: dots that landed one over, where rounding was close
     double sum = 0;
@@ -863,8 +861,7 @@ void golden(const std::string& dir, const std::string& out) {
     if (moved > spare || most == 999) {
       failures++;
       std::cerr << file << ": " << wrong << " values differ, by up to " << most << ", " << moved << " dots moved" << ", tail " << sum / 3072 << "\n";
-      writePng(out + "/" + file + ".ours.png", c.data(), 8);
-      writePng(out + "/" + file + ".design.png", want, 8);
+      writeMismatch(out + "/" + file, c, picture, "design");
     }
   }
   CHECK(cases > 0);

@@ -6,17 +6,23 @@ B = build
 LIB = $(patsubst %.cpp,$(B)/%.o,$(wildcard lib/*/*.cpp lib/modes/*/*.cpp))
 PORT ?= 8032
 
-.PHONY: all test png gif sim extract maps zones clean
-TESTS = $(B)/test_core $(B)/test_live $(B)/test_app $(B)/test_modes $(B)/test_golden
-all: $(B)/sim $(B)/render_png $(TESTS)
+.PHONY: all test approve png gif sim extract maps zones clean
+TESTS = $(B)/test_core $(B)/test_live $(B)/test_app $(B)/test_modes $(B)/test_golden $(B)/test_pictures
+all: $(B)/sim $(B)/render_png $(B)/record_tour $(TESTS)
 
 test: $(TESTS)
 	$(B)/test_core
 	$(B)/test_live
 	$(B)/test_app
-	@mkdir -p $(B)/mismatch
+	@rm -rf $(B)/mismatch && mkdir -p $(B)/mismatch
 	$(B)/test_modes test/golden_modes $(B)/mismatch
 	$(B)/test_golden test/golden $(B)/mismatch
+	$(B)/test_pictures test/pictures $(B)/mismatch
+
+# Accepts how our own drawings look now. Look at build/approved before committing.
+approve: $(B)/test_pictures
+	@mkdir -p $(B)/approved
+	$(B)/test_pictures test/pictures $(B)/approved approve
 
 png: $(B)/render_png
 	@mkdir -p $(B)/png
@@ -51,6 +57,7 @@ $(B)/test_app: $(B)/test/test_app.o $(LIB)
 $(B)/test_modes: $(B)/test/test_modes.o $(B)/desktop/png.o $(LIB)
 $(B)/test_live: $(B)/test/test_live.o $(LIB)
 $(B)/test_golden: $(B)/test/test_golden.o $(B)/desktop/png.o $(LIB)
+$(B)/test_pictures: $(B)/test/test_pictures.o $(B)/desktop/png.o $(LIB)
 $(B)/sim $(B)/render_png $(B)/record_tour $(TESTS):
 	$(CXX) $^ $(LDFLAGS) -pthread -o $@
 
