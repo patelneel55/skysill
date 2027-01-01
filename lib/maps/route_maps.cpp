@@ -13,7 +13,6 @@ constexpr float kPi = 3.14159265f, kRad = kPi / 180, kEarthKm = 6371;
 constexpr float kMinKmPerPixel = 4;      // short hops stay recognizable
 constexpr float kStatesUpTo = 80, kStatesMaxKm = 5000;  // beyond these, states are only clutter
 constexpr float kBordersUpTo = 90;       // km per pixel; beyond this, coastlines only
-constexpr float kHalfWidth = 56, kHalfHeight = 11;  // leaves room for the plane at both ends
 
 struct Vec { float x, y, z; };
 Vec toVec(float lat, float lon) { return {std::cos(lat) * std::cos(lon), std::cos(lat) * std::sin(lon), std::sin(lat)}; }
@@ -24,14 +23,14 @@ float dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 // need no special care.
 struct Projection {
   Vec center, east, north;
-  float scale;
+  float scale, middleY;
 
   bool operator()(Vec v, float& x, float& y) const {
     const float c = dot(v, center);
     if (c < -.5f) return false;
     const float k = scale * std::sqrt(2 / (1 + c));
     x = 64 + k * dot(v, east);
-    y = 16 - k * dot(v, north);
+    y = middleY - k * dot(v, north);
     return true;
   }
 };
@@ -97,7 +96,7 @@ bool findAirport(const std::string& iata, Airport& out) {
   return true;
 }
 
-std::shared_ptr<const RouteMap> makeRouteMap(const std::string& from, const std::string& to) {
+std::shared_ptr<const RouteMap> makeRouteMap(const std::string& from, const std::string& to, const MapFrame& frame) {
   Airport a, b;
   if (from == to || !findAirport(from, a) || !findAirport(to, b)) return nullptr;
   const Vec va = toVec(a.lat * kRad, a.lon * kRad), vb = toVec(b.lat * kRad, b.lon * kRad);
@@ -113,10 +112,10 @@ std::shared_ptr<const RouteMap> makeRouteMap(const std::string& from, const std:
   const float lat0 = std::asin(std::clamp(project.center.z, -1.f, 1.f)), lon0 = std::atan2(project.center.y, project.center.x);
   project.east = {-std::sin(lon0), std::cos(lon0), 0};
   project.north = {-std::sin(lat0) * std::cos(lon0), -std::sin(lat0) * std::sin(lon0), std::cos(lat0)};
-  project.scale = 1;
+  project.scale = 1, project.middleY = frame.middleY;
   float x, y;
   project(va, x, y);
-  project.scale = std::min({kHalfWidth / std::max(1e-6f, std::abs(x - 64)), kHalfHeight / std::max(1e-6f, std::abs(y - 16)), kEarthKm / kMinKmPerPixel});
+  project.scale = std::min({frame.halfWidth / std::max(1e-6f, std::abs(x - 64)), frame.halfHeight / std::max(1e-6f, std::abs(y - frame.middleY)), kEarthKm / kMinKmPerPixel});
   const bool states = kEarthKm / project.scale <= kStatesUpTo && angle * kEarthKm <= kStatesMaxKm;
 
   auto m = std::make_shared<RouteMap>();
@@ -137,7 +136,7 @@ std::shared_ptr<const RouteMap> makeRouteMap(const std::string& from, const std:
     project(along(i / (kPath - 1.f)), x, y);
     m->path.push_back({x, y});
   }
-  for (int i = 0; i < kSamples; i++) {
+  for (int i = 0; i < kSamples && frame.names; i++) {
     const float f = (i + .5f) / kSamples;
     const Vec v = along(f);
     const Region* r = regionAt(std::asin(std::clamp(v.z, -1.f, 1.f)), std::atan2(v.y, v.x), states);

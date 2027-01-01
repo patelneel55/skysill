@@ -3,7 +3,7 @@ CXX ?= clang++
 CXXFLAGS ?= -O2 -g
 REQUIRED = -std=c++17 -Wall -Wextra -Ilib/core -Ilib/render -Ilib/maps -Ilib/modes -Ilib/app -Ilib/sources -Itest -MMD -MP
 B = build
-LIB = $(patsubst %.cpp,$(B)/%.o,$(wildcard lib/*/*.cpp))
+LIB = $(patsubst %.cpp,$(B)/%.o,$(wildcard lib/*/*.cpp lib/modes/*/*.cpp))
 PORT ?= 8032
 
 .PHONY: all test png gif sim extract maps zones clean

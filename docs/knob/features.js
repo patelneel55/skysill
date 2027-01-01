@@ -89,11 +89,11 @@ const F=[
 {id:'scenes',set:2,n:'Ambient scenes',d:'Something calm to leave running when the sky is quiet.',
  a:[['turn','Change the scene'],['click','Show or hide the time'],['hturn','Brightness']],demo:'+....+....+....c',
  make:x=>({i:x||0,c:false}),
- draw(s,t){if(s.i===0){for(let y=0;y<32;y++)box(0,y,128,1,`rgb(${2+y*.5},${3+y*.7},${14+y*1.3})`);for(let i=0;i<60;i++){const b=.35+.65*Math.abs(Math.sin(t*.6*(.4+rnd(i+7))+i));g.globalAlpha=b;px(rnd(i)*128,rnd(i+99)*25,i%7?'#cfdcff':'#ffd9a0')}g.globalAlpha=1;const x=(t*7)%150-10,y=12-x*.05;px(x,y,'#fff');if(t%1<.15)px(x-2,y,'#ff3030');if(t%1.3<.1)px(x+1,y,'#3ee07f');for(let x=0;x<128;x++)box(x,29-R(Math.sin(x*.07)*1.5+Math.sin(x*.19)),1,6,'#03060c')}
+ draw(s,t){if(s.i>2)SCENE[s.i-3](t);else if(s.i===0){for(let y=0;y<32;y++)box(0,y,128,1,`rgb(${2+y*.5},${3+y*.7},${14+y*1.3})`);for(let i=0;i<60;i++){const b=.35+.65*Math.abs(Math.sin(t*.6*(.4+rnd(i+7))+i));g.globalAlpha=b;px(rnd(i)*128,rnd(i+99)*25,i%7?'#cfdcff':'#ffd9a0')}g.globalAlpha=1;const x=(t*7)%150-10,y=12-x*.05;px(x,y,'#fff');if(t%1<.15)px(x-2,y,'#ff3030');if(t%1.3<.1)px(x+1,y,'#3ee07f');for(let x=0;x<128;x++)box(x,29-R(Math.sin(x*.07)*1.5+Math.sin(x*.19)),1,6,'#03060c')}
   else if(s.i===1){for(let y=0;y<32;y++){const k=y/31;box(0,y,128,1,`rgb(${R(60+195*k)},${R(30+95*k)},${R(110-50*k)})`)}for(let i=0;i<7;i++){const w=20+rnd(i)*22,x=wrap(rnd(i+3)*170+t*(1.5+i*.7),170)-40,y=5+i*4;g.globalAlpha=.85;const c=['#ffc9a8','#ff9d8a','#e27a92'][i%3];box(x,y,w,2,c);box(x+4,y-1,w*.6,1,c);box(x+3,y+2,w*.7,1,'#8a4a80');g.globalAlpha=1}}
   else{for(let y=0;y<17;y++){const k=y/16;box(0,y,128,1,`rgb(${R(14+120*k*k)},${R(16+44*k*k)},${R(52+20*k)})`)}box(0,17,128,15,'#07090f');for(let i=0;i<9;i++){const k=wrap(i/9+t*.05,1),e=k*k*k,y=17+e*15;for(const d of[-1,1])px(64+d*(2+e*50),y,C.a);if(i%2)box(64-e*2,y,1+e*4,1,'#dfe6ff')}for(let i=0;i<14;i++)px(i*9.7+2,17,i%3?'#ff4d4d':C.g);const k=(t%9)/9;if(k<.85){const y=2+k*17;px(64,y,'#fff');box(63-k*2,y,1,1,'#fff');px(65+k*2,y,'#fff')}}
   if(s.c){const v=clock12(minsIn(undefined));text('5x7',v,127,1,'#000','r');text('5x7',v,126,0,C.w,'r')}},
- turn(s,d){s.i=wrap(s.i+d,3)},click(s){s.c=!s.c}}
+ turn(s,d){s.i=wrap(s.i+d,3+SCENE.length)},click(s){s.c=!s.c}}
 ];
 // The menu: four folders, each with an animated icon. Items are [name, mode, option].
 const MENU=[
@@ -102,5 +102,5 @@ const MENU=[
 {n:'Games',items:[['Land the plane','land'],['Guess the tail','tails']],icon(t){['...###.......###...','..#################.','.###################','.###.############o##','###...#########o####','####.############o##','####################','######........######','#####..........#####','.###............###.'].forEach((r,y)=>[...r].forEach((v,x)=>{if(v!=='.')px(8+x,5+y,v==='o'?(t%1<.5?C.w:C.a):'#ff5a7d')}))}},
 {n:'Scenes',items:[['Night sky','scenes',0],['Sunset clouds','scenes',1],['Runway at dusk','scenes',2]],icon(t){for(let y=-5;y<=5;y++)for(let x=-5;x<=5;x++)if(x*x+y*y<28&&(x-3)**2+(y+2)**2>=20)px(17+x,9+y,'#ffe3a0');[[7,4],[27,6],[25,15],[9,16],[30,12]].forEach(([x,y],i)=>px(x,y,Math.sin(t*2+i*2)>-.2?C.w:'#3a4560'))}}];
 // m.g is the open folder, or null at the top level. m.i and m.j are the highlighted folder and item.
-function drawMenu(m,t){const top=m.g==null,L=top?MENU.map(x=>x.n):MENU[m.g].items.map(x=>x[0]),n=top?m.i:m.j;MENU[m.i].icon(t);text('5x7',top?'MENU':MENU[m.g].n.toUpperCase(),18,24,top?C.d:C.a,'c');
+function drawMenu(m,t){const top=m.g==null,L=top?MENU.map(x=>x.n):MENU[m.g].items.map(x=>x[3]||x[0]),n=top?m.i:m.j;MENU[m.i].icon(t);text('5x7',top?'MENU':MENU[m.g].n.toUpperCase(),18,24,top?C.d:C.a,'c');
  for(let k=-1;k<=1;k++){const v=L[n+k];if(!v)continue;const u=v.toUpperCase();if(k)text('5x7',u,43,k<0?0:24,'#5a6580');else{box(40,9,88,13,C.a);text('6x13',u,43,8,'#000');if(top)for(let q=0;q<4;q++)box(120+q,12+q,1,7-q*2,'#000')}}}

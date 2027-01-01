@@ -1,5 +1,6 @@
 // Runs the real display code on this computer and serves it to a browser.
 // Starts with live flights; the page can switch to made-up ones.
+// Alarms and countdowns set with live flights are kept in build/saved.
 // Usage: sim [port]. Run from the project folder. Only this computer can connect.
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -30,6 +31,22 @@ namespace {
 constexpr Utc kFirst = fixtures::kLeahDeparture - 4 * 3600, kLast = fixtures::kLeahArrival + 20 * 3600;
 const char* const kScreens[] = {"Flight", "Map", "Aircraft", "Flight deck", "Pickup", "Everyone", "Overhead", "Alert", "Following"};
 
+class FileStorage : public Storage {
+ public:
+  std::string read(const std::string& name) override {
+    std::ifstream f(path(name));
+    return {std::istreambuf_iterator<char>(f), {}};
+  }
+  void write(const std::string& name, const std::string& value) override {
+    mkdir("build", 0755);
+    mkdir("build/saved", 0755);
+    std::ofstream(path(name)) << value;
+  }
+
+ private:
+  static std::string path(const std::string& name) { return "build/saved/" + name; }
+};
+
 enum class Start { Live, LiveFirstTime, Samples, SamplesFirstTime };
 
 // The device plus the things only a simulator has: its own clock and events.
@@ -37,7 +54,7 @@ enum class Start { Live, LiveFirstTime, Samples, SamplesFirstTime };
 class World {
  public:
   explicit World(Start start)
-      : live_(start == Start::Live || start == Start::LiveFirstTime), app_(live_ ? static_cast<FlightSource&>(real_) : source_, &web_) {
+      : live_(start == Start::Live || start == Start::LiveFirstTime), app_(live_ ? static_cast<FlightSource&>(real_) : source_, &web_, start == Start::Live ? static_cast<Storage*>(&files_) : &memory_) {
     if (start == Start::LiveFirstTime || start == Start::SamplesFirstTime) {
       app_.startSetup("48291730");
       return;
@@ -56,6 +73,7 @@ class World {
     if (live_) clock_ = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
     else clock_ = std::min(clock_ + dt * speed_, static_cast<double>(kLast));
     web_.deliver();
+    frameAt_ = std::chrono::steady_clock::now();
     // Joining a network takes a moment, and the password "wrong" is wrong.
     joining_ = app_.setup() == Setup::Connecting ? joining_ + dt : 0;
     if (joining_ > 3) app_.wifiResult(app_.wifiPassword() != "wrong");
@@ -65,7 +83,7 @@ class World {
   bool command(const std::string& name, double value, int id) {
     if (name == "next") app_.display().next();
     else if (name == "turn") app_.controls().turn(static_cast<int>(value));
-    else if (name == "knob") app_.controls().knob(value);
+    else if (name == "knob") app_.controls().knob(value > 0, sinceFrame() - std::max(0.0, value - 1) / 1000);  // 1 and the milliseconds since
     else if (name == "button") app_.controls().button(value);
     else if (live_) return false;
     else if (name == "clock") clock_ = std::clamp(value, static_cast<double>(kFirst), static_cast<double>(kLast));
@@ -90,7 +108,7 @@ class World {
   std::string json() {
     const Rotator& r = app_.display().rotator();
     std::ostringstream o;
-    const bool showing = app_.modes().mode() == Mode::Live && !app_.modes().menuOpen();
+    const bool showing = app_.modes().showsFlights();
     o << "{\"mode\":\"" << (app_.modes().menuOpen() ? "MENU" : app_.modes().name()) << "\",\"showing\":" << (showing ? "true" : "false") << ",\"live\":" << (live_ ? "true" : "false") << ",\"clock\":" << now() << ",\"first\":" << kFirst << ",\"last\":" << kLast << ",\"speed\":" << speed_
       << ",\"offline\":" << (source_.offline ? "true" : "false") << ",\"planes\":" << (source_.planes ? "true" : "false")
       << ",\"index\":" << (r.current() ? static_cast<int>(r.index()) : -1) << ",\"playlist\":[";
@@ -124,10 +142,15 @@ class World {
   Utc now() const { return static_cast<Utc>(clock_); }
 
  private:
+  double sinceFrame() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - frameAt_).count(); }
+
   const bool live_;
   SampleSource source_;
   CurlClient web_;
   LiveSource real_{web_};
+  FileStorage files_;
+  MemoryStorage memory_;
+  std::chrono::steady_clock::time_point frameAt_ = std::chrono::steady_clock::now();
   App app_;
   Canvas canvas_;
   double clock_ = static_cast<double>(fixtures::timeAt(.4)), speed_ = 60, joining_ = 0;

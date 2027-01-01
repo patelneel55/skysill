@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../third_party/ArduinoJson.h"
+
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
 #define STBI_ONLY_PNG
@@ -80,4 +82,28 @@ std::shared_ptr<const Logo> logoFromPixels(const uint8_t* rgba, int width, int h
       for (int k = 0; k < 3; k++) (*out)[(j * N + i) * 3 + k] = static_cast<uint8_t>(std::min(255., sum[k] / (kSub * kSub) + .5));
     }
   return out;
+}
+
+std::string forecastUrl(double lat, double lon) {
+  char url[200];
+  std::snprintf(url, sizeof url, "https://api.open-meteo.com/v1/forecast?latitude=%.1f&longitude=%.1f&hourly=weather_code&past_days=1&forecast_days=2&timeformat=unixtime", lat, lon);
+  return url;
+}
+
+bool readForecast(const std::string& json, Forecast& out) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json)) return false;
+  const JsonArrayConst times = doc["hourly"]["time"], codes = doc["hourly"]["weather_code"];
+  if (!times.size() || times.size() != codes.size()) return false;
+  out.from = times[0].as<int64_t>();
+  out.hours.clear();
+  Weather last = Weather::Clear;
+  for (const JsonVariantConst code : codes) {
+    if (!code.isNull()) {  // the World Meteorological Organization's numbers
+      const int w = code.as<int>();
+      last = w <= 1 ? Weather::Clear : w < 51 ? Weather::Cloudy : w >= 95 ? Weather::Storm : (w >= 71 && w <= 77) || w == 85 || w == 86 ? Weather::Snow : Weather::Rain;
+    }
+    out.hours.push_back(last);
+  }
+  return true;
 }

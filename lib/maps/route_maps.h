@@ -16,5 +16,11 @@ const char* zoneRule(const std::string& zone);
 // The zone of the closest airport, which is close enough for a clock.
 std::string zoneNear(double lat, double lon);
 
+// Where on the display the route goes, in pixels, and what to work out.
+struct MapFrame {
+  float middleY = 16;
+  float halfWidth = 56, halfHeight = 11;  // leaves room for the plane at both ends
+  bool names = true;  // of what it flies over. Finding them takes most of the time
+};
 // Null when either airport is unknown.
-std::shared_ptr<const RouteMap> makeRouteMap(const std::string& originIata, const std::string& destIata);
+std::shared_ptr<const RouteMap> makeRouteMap(const std::string& originIata, const std::string& destIata, const MapFrame& = {});

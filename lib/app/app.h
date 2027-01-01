@@ -10,7 +10,9 @@
 #include "display.h"
 #include "http.h"
 #include "modes.h"
+#include "sky.h"
 #include "source.h"
+#include "storage.h"
 
 constexpr const char* kProductName = "Skysill";
 constexpr const char* kAddress = "skysill.local";
@@ -51,10 +53,11 @@ struct Drive {
   bool routed = false;  // from real roads, not a guess from the distance
 };
 
-class App {
+class App : private ModeHost {
  public:
-  // Without a client, drive times are guesses and logos are colored tails.
-  explicit App(FlightSource& source, HttpClient* http = nullptr) : source_(source), http_(http) {}
+  // Without a client, drive times are guesses, logos are colored tails and the
+  // weather is clear. Without storage, alarms and countdowns are forgotten.
+  explicit App(FlightSource& source, HttpClient* http = nullptr, Storage* storage = nullptr) : source_(source), http_(http), modes_(storage) {}
   App(const App&) = delete;  // web answers point back here
 
   Response handle(const Request&, Utc now);
@@ -77,7 +80,7 @@ class App {
   Display& display() { return display_; }
   const DisplayInput& input() const { return in_; }
   const std::vector<Entry>& entries() const { return entries_; }
-  double brightness() const { return (dimmed_ ? nightBrightness_ : brightness_) / 100.0; }
+  double brightness() const;
   Drive drive(const std::string& airport) const;
 
  private:
@@ -92,15 +95,17 @@ class App {
   Response preview(const Request&, Utc now);
   void wantDrive(const std::string& airport, Utc now);
   void wantLogo(const std::string& airline, Utc now);
+  void wantForecast(Utc now);
   bool mayAsk(const std::string& what, Utc now);
   bool isNight(Utc now) const;
   bool alerting() const;
   void act(const Input&);
   void dismiss();
-  void startOrStopFollowing();
+  void follow(const OverheadPlane&) override;
+  void stopFollowing() override;
   void refreshFollowed(Utc now);
   void refreshClocks(Utc now);
-  ModeInput modeInput() const;
+  ModeContext context();
 
   struct Followed {
     bool on = false;
@@ -129,7 +134,11 @@ class App {
   Utc now_ = 0;
   std::string homeZone_;
   std::vector<ClockCity> cities_;
-  int localMinute_ = 0;
+  int64_t local_ = 0;  // the clock at home, as seconds since 1970 there
+  SunTimes sun_;
+  Forecast forecast_;
+  Utc forecastAt_ = 0;
+  Random random_;
   double brightnessShown_ = 0;  // seconds left to show it
   Setup setup_ = Setup::Done;
   std::string wifi_ = "Home", wifiPassword_, setupPassword_;

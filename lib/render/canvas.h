@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <type_traits>
 
 struct Rgb {
   uint8_t r = 0, g = 0, b = 0;
@@ -21,17 +22,23 @@ extern const Font kLarge;   // 10x20
 
 enum class Align { Left, Right, Center };
 
-// Rounds halves up, like the simulator's JavaScript. std::round differs below zero.
-inline int roundHalfUp(double v) { return static_cast<int>(std::floor(v + 0.5)); }
+// Rounds halves up, like the simulator's JavaScript. std::round differs below
+// zero. Works in the type it is given: the ESP32-S3 is slow with double.
+template <class T>
+int roundHalfUp(T v) {
+  if constexpr (std::is_integral_v<T>) return static_cast<int>(v);
+  else return static_cast<int>(std::floor(v + T(.5)));
+}
 
 class Canvas {
  public:
   static constexpr int W = 128, H = 32;
 
   void clear() { pixels_.fill(0); }
-  void px(double x, double y, Rgb c) { set(roundHalfUp(x), roundHalfUp(y), c); }
+  template <class X, class Y>
+  void px(X x, Y y, Rgb c) { set(roundHalfUp(x), roundHalfUp(y), c); }
   void rect(int x, int y, int w, int h, Rgb);
-  void blend(int x, int y, Rgb, double alpha);
+  void blend(int x, int y, Rgb, float alpha);
   // `y` is the top of the font cell. Right-aligned text ends just before `x`.
   void text(const Font&, const std::string&, int x, int y, Rgb, Align = Align::Left);
   static int textWidth(const Font& f, const std::string& s) { return f.width * static_cast<int>(s.size()); }

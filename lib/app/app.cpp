@@ -8,7 +8,7 @@
 
 #include "codes.h"
 #include "geo.h"
-#include "mode_screens.h"
+#include "flights/follow.h"
 #include "route_maps.h"
 #include "screens.h"
 #include "timezone.h"
@@ -125,12 +125,23 @@ void App::wantLogo(const std::string& airline, Utc now) {
   });
 }
 
+void App::wantForecast(Utc now) {
+  constexpr Utc kFresh = 1800;
+  if (!home_.known() || (now >= forecastAt_ && now - forecastAt_ < kFresh) || !mayAsk("weather", now)) return;
+  http_->get(forecastUrl(home_.lat, home_.lon), [this, now, version = homeVersion_](int status, const std::string& body) {
+    Forecast f;
+    if (status == 200 && version == homeVersion_ && readForecast(body, f)) forecast_ = std::move(f), forecastAt_ = now;
+  });
+}
+
 void App::setHome(Place p) {
   home_ = std::move(p);
   homeVersion_++;
+  forecast_ = {};
+  forecastAt_ = 0;
   homeZone_ = home_.known() ? zoneNear(home_.lat, home_.lon) : "";
   drives_.clear();
-  for (auto it = asked_.begin(); it != asked_.end();) it = it->first[0] == 'd' ? asked_.erase(it) : std::next(it);
+  for (auto it = asked_.begin(); it != asked_.end();) it = it->first[0] == 'd' || it->first == "weather" ? asked_.erase(it) : std::next(it);
 }
 
 void App::resolve(Entry& e, const FlightMatch& m) {
@@ -208,10 +219,11 @@ void App::refresh(Utc now) {
   // to follow, so that is when to ask for them.
   const bool idle = std::none_of(in_.flights.begin(), in_.flights.end(), [&](const TrackedFlight& f) { return isActive(f, now, in_.settings) || needsAlert(f); });
   Overhead up;
-  const bool choosing = modes_.mode() == Mode::Follow && !followed_.on;
+  const bool choosing = modes_.current().wantsPlanes() && !followed_.on;
   if (home_.known()) up = source_.overhead(home_.lat, home_.lon, in_.settings.overheadRadiusMi, choosing || (idle && in_.settings.enabled(Screen::Overhead)), now);
   in_.overhead = std::move(up.planes);
   in_.overheadKnown = up.known;
+  if (modes_.current().wantsForecast()) wantForecast(now);
   refreshFollowed(now);
   dimmed_ = isNight(now);
 }
@@ -228,11 +240,11 @@ void App::frame(Utc now, double dt, Canvas& c) {
   const auto inputs = controls_.update(dt);  // taken even during setup, so they do not pile up
   if (setup_ == Setup::Done) {
     refreshClocks(now);
+    // First the time that has passed, then what was done by the end of it.
+    modes_.step(dt, context(), alerting());
     for (const Input& i : inputs) act(i);
-    const bool alert = alerting();
-    modes_.step(dt, alert);
-    if (alert || (modes_.mode() == Mode::Live && !modes_.menuOpen())) display_.frame(in_, now, dt, c);
-    else modes_.draw(c, modeInput());
+    if (alerting() || modes_.showsFlights()) display_.frame(in_, now, dt, c);
+    else modes_.draw(c, context());
     if ((brightnessShown_ -= dt) > 0) drawBrightness(c, static_cast<int>(brightness() * 100 + .5));
     return;
   }
@@ -246,10 +258,17 @@ void App::frame(Utc now, double dt, Canvas& c) {
 
 /* ---- the knob and the button ---- */
 
-bool App::alerting() const { return std::any_of(in_.flights.begin(), in_.flights.end(), needsAlert); }
+// A mode that is calling, such as the alarm, comes first. The alert waits behind it.
+bool App::alerting() const { return !modes_.calling() && std::any_of(in_.flights.begin(), in_.flights.end(), needsAlert); }
 
-ModeInput App::modeInput() const {
-  return {in_.overhead, in_.overheadKnown, in_.settings.overheadRadiusMi, in_.following ? &in_.followed : nullptr, cities_, localMinute_, controls_.holding()};
+ModeContext App::context() {
+  return {random_, *this, now_, local_, controls_.holding(), in_.overhead, in_.overheadKnown, in_.settings.overheadRadiusMi,
+          in_.following ? &in_.followed : nullptr, cities_, sun_, forecast_};
+}
+
+double App::brightness() const {
+  const double usual = (dimmed_ ? nightBrightness_ : brightness_) / 100.0;
+  return usual + (1 - usual) * modes_.current().light();
 }
 
 void App::act(const Input& i) {
@@ -264,32 +283,38 @@ void App::act(const Input& i) {
     return;
   }
   const Slide* slide = display_.rotator().current();
-  const bool live = modes_.mode() == Mode::Live && !modes_.menuOpen();
+  const bool live = modes_.showsFlights();
+  const ModeContext now = context();
+  // Steps into Follow a plane, at the one on screen.
+  const auto openRadar = [&] {
+    modes_.open("follow", now);
+    static_cast<FollowMode&>(modes_.current()).choose(display_.planeShown());
+  };
   switch (i.gesture) {
-    case Gesture::Press: modes_.press(); break;
+    case Gesture::Press: modes_.press(now); break;
     case Gesture::ButtonHold:
+      if (modes_.calling()) return modes_.press(now);  // half asleep, a long push is a push
       modes_.home();
       display_.resume();
       break;
     case Gesture::Turn:
       if (live && slide && slide->screen == Screen::Overhead && display_.rotator().count() == 1) {
         // The radar is all there is, so the knob goes through its planes.
-        modes_.openFollow(display_.planeShown(), in_.overhead);
-        modes_.turn(i.by, modeInput());
+        openRadar();
+        modes_.turn(i.by, now);
       } else if (live) display_.turn(i.by);
-      else modes_.turn(i.by, modeInput());
+      else modes_.turn(i.by, now);
       break;
     case Gesture::Click:
-      if (live && slide && (slide->screen == Screen::Overhead || slide->screen == Screen::Following)) modes_.openFollow(display_.planeShown(), in_.overhead);
+      if (live && slide && (slide->screen == Screen::Overhead || slide->screen == Screen::Following)) openRadar();
       else if (live) display_.resume();
       else {
-        modes_.click(modeInput());
-        if (modes_.mode() == Mode::Live && !modes_.menuOpen()) display_.resume();
+        modes_.click(now);
+        if (modes_.showsFlights()) display_.resume();
       }
       break;
-    case Gesture::LongHold:
-      if (modes_.mode() == Mode::Follow && !modes_.menuOpen()) startOrStopFollowing();
-      break;
+    case Gesture::Down: modes_.down(i.ago, now); break;
+    case Gesture::LongHold: modes_.hold(now); break;
     case Gesture::HeldTurn: break;
   }
 }
@@ -302,22 +327,18 @@ void App::dismiss() {
   for (auto& f : in_.flights) if (f.id == slide->flightId) f.dismissed = true;
 }
 
-void App::startOrStopFollowing() {
-  if (followed_.on) {
-    followed_ = {};
-    in_.following = false;
-    return modes_.say("STOPPED", "FOLLOWING", false);
-  }
-  const OverheadPlane* p = modes_.chosen(in_.overhead);
-  if (!p) return;
-  if (p->callsign.empty()) return modes_.say("NO CALLSIGN", "CAN'T FOLLOW", false);
+void App::stopFollowing() {
+  followed_ = {};
+  in_.following = false;
+}
+
+void App::follow(const OverheadPlane& p) {
   followed_ = {};
   followed_.on = true;
-  followed_.plane = *p;
+  followed_.plane = p;
   followed_.since = now_;
   TrackedFlight& f = followed_.flight;
-  f.flightNo = p->name, f.callsign = p->callsign, f.type = p->type, f.origin = p->origin, f.dest = p->dest;
-  modes_.say("FOLLOWING", p->name, true);
+  f.flightNo = p.name, f.callsign = p.callsign, f.type = p.type, f.origin = p.origin, f.dest = p.dest;
   refreshFollowed(now_);
 }
 
@@ -369,9 +390,11 @@ void App::refreshFollowed(Utc now) {
 void App::refreshClocks(Utc now) {
   const auto minuteOf = [&](const char* rule) { return static_cast<int>(((now + utcOffset(rule, now)) / 60) % 1440); };
   const char* here = zoneRule(homeZone_);
-  localMinute_ = here ? minuteOf(here) : static_cast<int>((now / 60 + utcOffsetMin_) % 1440);
+  const int offset = here ? utcOffset(here, now) : utcOffsetMin_ * 60;
+  local_ = now + offset;
+  sun_ = home_.known() ? sunTimes(home_.lat, home_.lon, local_ / 86400, offset) : SunTimes{};
   cities_.clear();
-  cities_.push_back({"HOME", "", localMinute_});
+  cities_.push_back({"HOME", "", static_cast<int>(local_ % 86400 / 60)});
   const auto add = [&](const std::string& airport, const std::string& who) {
     Airport a;
     if (!findAirport(airport, a)) return;
@@ -403,7 +426,7 @@ void App::startSetup(const std::string& setupPassword) {
   in_.settings = Settings{};
   followed_ = {};
   in_.following = false;
-  modes_ = Modes();
+  modes_.forget();
 }
 
 void App::wifiResult(bool connected) {

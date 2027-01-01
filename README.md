@@ -50,11 +50,13 @@ There is one knob, which also clicks, and one button.
 | Menu | What's in it |
 |---|---|
 | **Flights** | Live flights, and **Follow a plane**: turn through the planes on the radar and hold the knob on one. It then joins your screens until it lands. |
-| **Clocks** | A **desk timer** from 5 to 95 minutes, flown as a flight, and a **world clock** for home and the cities people are flying to. Click it, then turn, to find a good hour to call. |
-| **Games** | **Land the plane**, with the knob as your height, and **Guess the tail**. |
-| **Scenes** | Night sky, sunset clouds and a runway at dusk. Click to show the time. |
+| **Clocks** | A **desk timer** from 5 to 95 minutes, flown as a flight. A **world clock** for home and the cities people are flying to: click it, then turn, to find a good hour to call. A **countdown** to New Year and to dates you add: hold the knob to add one, and click one to remove it. A **sunrise alarm** that fills the display with dawn over half an hour. |
+| **Games** | **Land the plane**, with the knob as your height. **Guess the tail** and **Guess the route**. **Air traffic control**: clear planes to land without letting two meet or one run dry. A **reaction test** for up to four people. |
+| **Scenes** | Night sky, sunset clouds, a runway at dusk, northern lights, a city at night and a rainy window. Click to show the time. **Window seat** is the view past the wing, with your real weather, sunrise and sunset: turn to look up to a day ahead or back. **Fireworks** go up when you click. |
 
-The timer keeps running while you do something else, and takes over the display when it's done. The design these follow is in [`docs/knob`](docs/knob).
+The timer and the alarm keep going while you do something else, and take over the display when it's time. When the alarm is up, the button snoozes it for nine minutes and a click stops it. It makes no sound. Alarms and countdowns are kept through a power cut.
+
+The design these follow is in [`docs/knob`](docs/knob).
 
 ## Settings on your phone
 
@@ -75,7 +77,7 @@ You need a C++17 compiler, `make` and `curl`. It has been run on macOS so far.
 make sim
 ```
 
-Then open <http://localhost:8032>. The page shows the display with its knob and button, next to the phone page, starting with live flights. You can switch to sample flights to speed up time, delay, cancel or divert a flight, or go through first-time setup. Nothing is saved when you stop it.
+Then open <http://localhost:8032>. The page shows the display with its knob and button, next to the phone page, starting with live flights. You can switch to sample flights to speed up time, delay, cancel or divert a flight, or go through first-time setup. Alarms and countdowns set with live flights are kept in `build/saved`. Nothing else is saved when you stop it.
 
 | Command | What it does |
 |---|---|
@@ -92,6 +94,7 @@ Then open <http://localhost:8032>. The page shows the display with its knob and 
 | Routes | [adsb.lol](https://adsb.lol), then [adsbdb](https://www.adsbdb.com) |
 | Schedules, delays, gates and bags | [FlightAware AeroAPI](https://www.flightaware.com/commercial/aeroapi/), optional, with your own key |
 | Drive times | [OSRM](https://project-osrm.org), using © OpenStreetMap contributors |
+| Weather for Window seat | [Open-Meteo](https://open-meteo.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), for non-commercial use |
 | Place search | [Nominatim](https://nominatim.org), using © OpenStreetMap contributors |
 | Borders and airports | [Natural Earth](https://www.naturalearthdata.com), [OurAirports](https://ourairports.com/data/) and [mwgg/Airports](https://github.com/mwgg/Airports) |
 | Airline logos | Google and Aviasales image addresses, which are not official services |
@@ -100,12 +103,18 @@ Skysill works without an account. The free route lists are sometimes wrong, so i
 
 ## What's left
 
-- Build it for the ESP32-S3 and drive a real panel.
+- Build it for the ESP32-S3 and drive a real panel. Log how long each screen takes to draw, and make the maps of real flights outside the drawing loop: one can take a few tenths of a second.
 - Read the real knob and button. They work in the simulator, but nothing reads the hardware yet.
-- Save flights and settings, which are currently lost on every restart.
+- Save flights and settings, which are currently lost on every restart. Alarms and countdowns are saved, but the device still needs its own `Storage`.
 - Test FlightAware with a real key. It is written from their documentation and tested against sample answers.
 - Host `web/locate.html`, so "Use my location" can use the phone's GPS. Until then you search for your address.
 - Get the arrival weather for real flights. Only the sample flights have it.
+
+## Adding to the menu
+
+Each thing in the menu is a class with a file of its own, in `lib/modes/` under `flights`, `clocks`, `games` or `scenes`. It says what turning, clicking and holding do, how it changes over time, and how it is drawn. To add one, write its file and give it a line in [`registry.cpp`](lib/modes/registry.cpp). [`mode.h`](lib/modes/mode.h) has everything it can use: the time, the planes overhead, the sun and weather, and saving.
+
+The rules of a game are kept apart from its drawing, so either can change alone. What it asks and how hard it is are tables and settings near the top: airlines in `games/tails.cpp`, routes in `games/routes.cpp`, and `TowerRules` in `games/tower.h`.
 
 ## Code layout
 

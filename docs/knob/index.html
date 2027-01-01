@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Skysill knob and button</title>
-<meta name="claude:search" content="Interactive mock-ups of a walnut desk flight display with a 128 by 32 LED matrix, a rotary knob and one button. Turn, click and hold the on-screen knob to try seven modes: tracked flights, following a plane from the radar, a desk timer, a world clock, a landing game, an airline tail quiz and ambient scenes. The button opens a menu with four folders. Yellow airport-sign look with a live LED preview of every feature.">
+<meta name="claude:search" content="Interactive mock-ups of a walnut desk flight display with a 128 by 32 LED matrix, a rotary knob and one button. Turn, click and hold the on-screen knob to try flight, clock, game and scene modes, including following a plane, a countdown, a sunrise alarm, air traffic control, a route quiz and a window seat view. The button opens a menu with four folders. Yellow airport-sign look with a live LED preview of every feature.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#151515);--ink:light-dark(#141414,#f3f3f3);--soft:light-dark(#555,#b9b9b9);--line:light-dark(#d5d5d5,#3a3a3a);--sign:#ffc917}
@@ -77,8 +77,8 @@ main h2{margin-top:0}.set+h2{padding-top:26px;border-top:3px solid var(--ink)}
 <div><div class="top2"><h2 id="name"></h2><span><button class="sq" id="prev" aria-label="Previous feature">←</button><button class="sq" id="next" aria-label="Next feature">→</button></span></div>
 <p id="desc"></p><div id="acts"></div></div>
 </div></div></header>
-<main><div class="w" id="gal"></div><div class="w"><p class="note">Overhead planes, Maya’s flight and Arjun’s flight are samples. The world clock uses real time. Leah’s flight replays UA2834 from Phoenix to Newark, with made-up speed and altitude.</p></div></main>
-<script src="led.js"></script><script src="features.js"></script>
+<main><div class="w" id="gal"></div><div class="w"><p class="note">Overhead planes, Maya’s flight and Arjun’s flight are samples. So is the Window seat weather. Clocks and dates are real. Leah’s flight replays UA2834 from Phoenix to Newark, with made-up speed and altitude.</p></div></main>
+<script src="led.js"></script><script src="features.js"></script><script src="features2.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -108,6 +108,7 @@ const A={
  click(){flash('kdown');if(menu!=null){if(menu.g==null){menu.g=menu.i;menu.j=Math.max(0,MENU[menu.g].items.findIndex(isNow))}else{const[,id,x]=MENU[menu.g].items[menu.j];go(id,x)}return}follow(f.click?.(s,t))},
  hold(){if(menu==null)f.hold?.(s)},release(){f.release?.(s)},
  press(){flash('down');if(menu?.g!=null)menu.g=null;else if(menu)menu=null;else if(!f.back?.(s))menu={g:null,i:Math.max(0,MENU.findIndex(m=>m.items.some(isNow))),j:0}},
+ extra(){f.extra[1](s)},
  menu(){flash('down',500);go('controls')}};
 function flash(c,ms=130){document.body.classList.add(c);setTimeout(()=>document.body.classList.remove(c),ms)}
 function act(k){wake();if(k==='hold'){flash('kdown',1500);A.hold();setTimeout(A.release,1500);return}const m=/^(h?turn)([+-])$/.exec(k);m?A[m[1]](m[2]==='+'?1:-1):A[k]()}
@@ -132,7 +133,7 @@ for(const i of['btn','knob'])$(i).oncontextmenu=e=>e.preventDefault();
 
 function stop(){if(demo){demo=null;$('demo').textContent='Show me'}}
 $('demo').onclick=()=>{if(demo){stop();return}wake();if(f.id==='follow')followed=null;open(f.id);if(f.auto)s.bot=true;demo={i:0,w:.5,x:f.demo};$('demo').textContent='Stop'};
-const code={'+':'turn+','-':'turn-',c:'click',m:'press',b:'hturn-',B:'hturn+',h:'hold'};
+const code={'+':'turn+','-':'turn-',c:'click',m:'press',e:'extra',b:'hturn-',B:'hturn+',h:'hold'};
 function tick(dt){if(!demo)return;demo.w-=dt;if(demo.w>0)return;const c=demo.x[demo.i++];if(!c){stop();return}demo.w=c==='.'?.42:c==='h'?2:.2;if(code[c]){const keep=demo;act(code[c]);if(!demo){demo=keep;$('demo').textContent='Stop'}}}
 $('extra').onclick=()=>{stop();wake();menu=null;f.extra[1](s)};
 const jump=d=>go(F[wrap(F.indexOf(f)+d,F.length)].id);$('prev').onclick=()=>jump(-1);$('next').onclick=()=>jump(1);
@@ -142,10 +143,10 @@ function paint(){show($('led'),()=>{T=t;if(menu!=null)drawMenu(menu,q);else f.dr
 
 // Live previews of every feature
 $('gal').innerHTML=MENU.map(m=>`<h2>${m.n}</h2><div class="set">${m.items.map(([n,id,x])=>`<button class="card" data-id="${id}" data-x="${x??''}"><span><canvas></canvas></span><strong>${n}</strong></button>`).join('')}</div>`).join('');
-const pre={timer:x=>{x.run=true;x.left=17},land:x=>{x.st=1;x.bot=true},follow:x=>x.pre=true};
+const pre={atc:x=>{x.bot=true;F.find(y=>y.id==='atc').click(x)},react:x=>{x.bot=true;x.n=2;F.find(y=>y.id==='react').click(x)},alarm:x=>x.k=.2,timer:x=>{x.run=true;x.left=17},land:x=>{x.st=1;x.bot=true},follow:x=>x.pre=true};
 const live=[...document.querySelectorAll('.card')].map(c=>{const x=F.find(y=>y.id===c.dataset.id),z=x.make(+c.dataset.x||0);pre[x.id]?.(z);return{c,cv:c.querySelector('canvas'),x,z,t:2,on:false}});
 $('gal').onclick=e=>{const c=e.target.closest('.card');if(c){go(c.dataset.id,+c.dataset.x||0);$('case').scrollIntoView({behavior:calm?'auto':'smooth',block:'center'})}};
-function preview(l,dt){l.t+=dt;l.x.step?.(l.z,dt);if((l.x.id==='land'&&l.z.st===2||l.x.id==='timer'&&l.z.done>4)){l.w=(l.w||0)+dt;if(l.w>2.5){l.w=0;l.z=l.x.make();pre[l.x.id](l.z)}}
+function preview(l,dt){l.t+=dt;l.x.step?.(l.z,dt);if((l.x.id==='land'&&l.z.st===2||l.x.id==='timer'&&l.z.done>4||l.x.over?.(l.z)||l.x.id==='alarm'&&l.z.k>=1)){l.w=(l.w||0)+dt;if(l.w>2.5){l.w=0;l.z=l.x.make();pre[l.x.id](l.z)}}
  show(l.cv,()=>{T=l.t;l.x.draw(l.z,l.t)})}
 const io=new IntersectionObserver(es=>es.forEach(e=>{const l=live.find(l=>l.cv===e.target);l.on=e.isIntersecting;if(l.on)preview(l,.01)}),{rootMargin:'80px'});live.forEach(l=>io.observe(l.cv));
 let acc=0,seen=true;const io2=new IntersectionObserver(e=>seen=e[0].isIntersecting);io2.observe($('led'));

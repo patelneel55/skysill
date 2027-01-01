@@ -5,6 +5,7 @@
 #include <vector>
 
 enum class Gesture {
+  Down,         // the knob has just gone in. What it meant follows as a click or a hold
   Turn,         // one step, `by` is +1 or -1
   HeldTurn,     // the same with the knob pushed in
   Click,        // a short push of the knob
@@ -15,10 +16,12 @@ enum class Gesture {
 struct Input {
   Gesture gesture;
   int by = 0;
+  double ago = 0;  // for Down: seconds before this frame
 };
 
 class Controls {
  public:
+  static constexpr double kJustNow = 1e9;
   static constexpr double kClickSeconds = .42;     // longer than this is not a click
   static constexpr double kLongHoldSeconds = 1.2;
   static constexpr double kButtonHoldSeconds = .5;
@@ -28,7 +31,12 @@ class Controls {
     for (int i = 0; i < (steps < 0 ? -steps : steps) && i < 50; i++)
       out_.push_back({knob_.down ? Gesture::HeldTurn : Gesture::Turn, steps < 0 ? -1 : 1});
   }
-  void knob(bool down) { change(knob_, down, kClickSeconds, Gesture::Click); }
+  // `after` is when it happened, in seconds since the last update. Leave it out
+  // for just now. Games that time people need it: a frame is 30 ms long.
+  void knob(bool down, double after = kJustNow) {
+    if (down && !knob_.down) out_.push_back({Gesture::Down, 0, after});
+    change(knob_, down, kClickSeconds, Gesture::Click);
+  }
   void button(bool down) { change(button_, down, kButtonHoldSeconds, Gesture::Press); }
 
   // Call once per frame. Returns what happened since the last call.
@@ -37,6 +45,7 @@ class Controls {
     pass(button_, dt, kButtonHoldSeconds, Gesture::ButtonHold);
     std::vector<Input> now;
     now.swap(out_);
+    for (Input& i : now) if (i.gesture == Gesture::Down) i.ago = i.ago < dt ? dt - i.ago : 0;
     return now;
   }
 

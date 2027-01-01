@@ -103,19 +103,20 @@ document.onclick = e => { const b = e.target.closest('[data-do]'); if (!b) retur
 
 // The knob and button. Each event waits for the one before, so they arrive in order.
 let sent = Promise.resolve(), angle = 0;
-const tell = (what, value) => sent = sent.then(() => cmd(what, value));
+const tell = (what, value) => sent = sent.then(() => cmd(what, typeof value === 'function' ? value() : value));
 const turn = by => { angle += by * 18; $('knob').style.rotate = angle + 'deg'; tell('turn', by); };
-const hold = (id, down) => { $(id).classList.toggle('down', down); tell(id, down ? 1 : 0); };
+// `since` is when it went down, so that the reaction test counts from the push and not from when we heard of it.
+const hold = (id, down, since = performance.now()) => { $(id).classList.toggle('down', down); tell(id, () => down ? 1 + performance.now() - since : 0); };
 for (const id of ['knob', 'button']) {
   const el = $(id);
   let drag = null;
   const at = e => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2) * 180 / Math.PI; };
   // A turn right away is only a turn. The knob counts as pushed in once it has been still for a moment.
-  const push = () => { if (drag && !drag.pushed) { drag.pushed = true; hold(id, true); } };
+  const push = () => { if (drag && !drag.pushed) { drag.pushed = true; hold(id, true, drag.since); } };
   el.onpointerdown = e => {
     if (e.button) return;
     el.setPointerCapture(e.pointerId);
-    drag = {angle: at(e), x: e.clientX, y: e.clientY, sum: 0};
+    drag = {since: performance.now(), angle: at(e), x: e.clientX, y: e.clientY, sum: 0};
     if (id === 'button') push(); else drag.wait = setTimeout(push, 160);
   };
   el.onpointermove = e => {
