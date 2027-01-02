@@ -100,7 +100,7 @@ std::string recordFor(int i) { return "flight" + std::to_string(i); }
 
 bool sensible(const Entry& e) {
   const std::string& person = e.flight.person;
-  return !person.empty() && person.size() <= kMaxName && showable(person) && !e.flight.flightNo.empty() && e.date.size() == 10 && e.flight.id > 0;
+  return person.size() <= kMaxName && showable(person) && !e.flight.flightNo.empty() && e.date.size() == 10 && e.flight.id > 0;
 }
 }  // namespace
 

@@ -122,8 +122,9 @@ void timeZones() {
 }
 
 struct Nobody : ModeHost {
-  void follow(const OverheadPlane&) override {}
-  void stopFollowing() override {}
+  Tracked tracked(const OverheadPlane&) const override { return Tracked::No; }
+  bool follow(const OverheadPlane&) override { return true; }
+  void stopFollowing(const OverheadPlane&) override {}
 };
 constexpr int64_t kSaturday = 86400 * 20813;  // 26 December 2026, as a local time
 
@@ -143,7 +144,7 @@ struct Bench {
 
   ModeContext in() {
     const auto now = static_cast<int64_t>(clock);
-    return {random, nobody, now, now, 0, planes, true, 10, nullptr, cities, {}, forecast, {40.71, -74.01, true}, station.known() ? &station : nullptr, sound};
+    return {random, nobody, now, now, 0, planes, true, 10, cities, {}, forecast, {40.71, -74.01, true}, station.known() ? &station : nullptr, sound};
   }
   template <class T> T& as(const char* id) { return static_cast<T&>(*modes.find(id)); }
   bool is(const std::string& id) { return id == modes.id(); }
@@ -929,55 +930,146 @@ void picking() {
 
 void following() {
   Device d;
+  const auto flights = [&] { return d.app.input().flights.size(); };
+  const auto shown = [&] {
+    std::set<Screen> all;
+    for (const Slide& s : d.app.display().rotator().list()) all.insert(s.screen);
+    return all;
+  };
+  const std::set<Screen> everything = {Screen::Flight, Screen::Map, Screen::Aircraft, Screen::Deck, Screen::Cockpit, Screen::Day};
   CHECK(d.screen() == Screen::Overhead);
   CHECK_EQ(d.screens(), size_t{1});
   d.turn(1);  // only the radar is up, so the knob goes straight to its planes
   CHECK(std::string(d.app.modes().id()) == "follow");
   const std::string picked = static_cast<const FollowMode&>(d.app.modes().current()).chosen(d.app.input().overhead)->name;
   d.app.controls().knob(true), d.run(.8), d.app.controls().knob(false), d.run(.1);
-  CHECK(!d.app.input().following);  // let go too soon
+  CHECK_EQ(flights(), size_t{0});  // let go too soon
   d.hold();
-  CHECK(d.app.input().following);
-  CHECK_EQ(d.app.input().followed.flight.flightNo, picked);
-  CHECK(d.app.input().followed.hasRoute);
-  const double near = d.app.input().followed.distanceMi;
-  d.now += 600;
+
+  // It is a flight like any other, and goes through the same screens by itself.
   d.run(.1);
-  CHECK(d.app.input().followed.distanceMi > near + 30);
-  // It joins the screens, also when someone is flying.
-  d.app.controls().button(true), d.run(.6), d.app.controls().button(false), d.run(.1);
+  CHECK_EQ(flights(), size_t{1});
+  CHECK_EQ(d.app.input().flights[0].flightNo, picked);
+  CHECK(d.app.input().flights[0].map && !d.app.input().following);
+  d.run(1.5);
   CHECK(std::string(d.app.modes().id()) == "live");
-  CHECK_EQ(d.screens(), size_t{4});  // with its cockpit and its day
-  CHECK(d.screen() != Screen::Flight);
+  CHECK(d.screen() == Screen::Flight);
+  d.now++, d.run(.1);
+  CHECK(shown() == everything);
+  std::set<Screen> seen;
+  for (int i = 0; i < 6 * 30; i++) d.run(1), seen.insert(d.screen());
+  CHECK(seen == everything);
+  CHECK(d.app.handle({"GET", "/api/state", {}}, d.now).body.find("\"person\":\"\",\"flight\":\"" + picked) != std::string::npos);
+
+  // And still is after a power cut.
+  d.app.save();
+  {
+    App again{d.source, nullptr, &d.kept};
+    again.frame(d.now, .05, d.canvas);
+    CHECK_EQ(again.entries().size(), size_t{1});
+    CHECK_EQ(again.input().flights.at(0).flightNo, picked);
+  }
+
+  // Together with a friend, and with a second plane.
   d.add("LEAH", "UA2834");
   d.run(.1);
-  const auto& list = d.app.display().rotator().list();
-  CHECK(std::any_of(list.begin(), list.end(), [](const Slide& s) { return s.screen == Screen::Following; }));
-  // Hold again to stop.
-  while (d.screen() != Screen::Following) d.turn(1);
-  d.click();
-  CHECK(std::string(d.app.modes().id()) == "follow");
+  CHECK(shown().count(Screen::Everyone));
+  const auto radar = [&](int by) {  // from the menu
+    while (!d.app.modes().menuOpen()) d.press();
+    d.turn(-9), d.click(), d.turn(-9), d.turn(1), d.click(), d.run(.1);
+    CHECK(std::string(d.app.modes().id()) == "follow");
+    d.turn(by);
+  };
+  radar(0);
+  if (static_cast<const FollowMode&>(d.app.modes().current()).chosen(d.app.input().overhead)->name == picked) d.turn(1);
+  d.hold(), d.run(1.5);
+  CHECK_EQ(flights(), size_t{3});
+  CHECK(d.app.display().rotator().current()->flightId == d.app.entries().back().flight.id);  // the new one first
+
+  // Hold the knob on one of its screens to stop, or again on the radar. A
+  // friend's flight does not go that way.
   d.hold();
-  CHECK(!d.app.input().following);
+  CHECK_EQ(flights(), size_t{2});
+  CHECK(std::string(d.app.modes().id()) == "live" && !d.app.display().rotator().held());
+  while (d.app.display().rotator().current()->flightId != 2) d.turn(1);
+  CHECK_EQ(d.app.entries().at(1).flight.person, "LEAH");
+  d.hold();
+  CHECK_EQ(flights(), size_t{2});
+  radar(0);
+  for (int i = 0; i < 9 && static_cast<const FollowMode&>(d.app.modes().current()).chosen(d.app.input().overhead)->name != picked; i++) d.turn(i ? 1 : -9);
+  d.hold(), d.run(1.5);
+  CHECK_EQ(flights(), size_t{1});
+  CHECK(std::string(d.app.modes().id()) == "follow");  // to choose another
 
   // Left alone, it ends by itself some time after landing.
   Device e;
-  e.turn(1);
-  e.hold();
+  e.turn(1), e.hold();
   e.now += 3600 + 600;
   e.run(.1);
-  CHECK(e.app.input().following && e.app.input().followed.flight.landed());
+  CHECK(makeView(e.app.input().flights.at(0), e.now).landed());
   e.now += 3600;
   e.run(.1);
-  CHECK(!e.app.input().following);
+  CHECK(e.app.entries().empty());
+  CHECK(e.screen() == Screen::Overhead);
 
-  // With no data at all, it is given up after a while, and never crashes.
+  // With no data at all, there is nothing to choose from.
   Device f;
   f.turn(1);
   f.source.offline = true;
-  f.run(.1);
-  f.hold();
-  CHECK(!f.app.input().following);  // no planes to choose from
+  f.run(.1), f.hold();
+  CHECK(f.app.entries().empty() && !f.app.input().following);
+
+  // With a FlightAware key it gets its schedule, like one added on a phone.
+  struct Scheduled : SampleSource {
+    int asked = 0;
+    std::string refreshed;
+    LookupResult lookup(const std::string& number, const std::string& date, Utc now, bool) override {
+      if (++asked < 3) return {LookupStatus::Pending, {}, ""};
+      const PlaneSighting s = sight(number, now);
+      FlightMatch yesterday = s.match, today = s.match;
+      yesterday.key = "paid-1", yesterday.dep = s.tookOff - 86400, yesterday.date = "2026-12-25";
+      today.key = "paid-2", today.dep = s.tookOff - 1800, today.date = date;
+      return {LookupStatus::Found, {yesterday, today}, ""};
+    }
+  } paid;
+  {
+    App h{paid};
+    h.setKey("sample"), h.setHome({"Hoboken, New Jersey", 40.744, -74.032});
+    Canvas c;
+    Utc now = fixtures::timeAt(.4);
+    const auto run = [&](double seconds) { for (double t = 0; t < seconds; t += .05) h.frame(now, .05, c); };
+    run(.1), h.controls().turn(1), run(.1), h.controls().knob(true), run(1.4), h.controls().knob(false), run(.05);
+    CHECK(h.input().following && h.entries().empty());  // while it waits
+    for (int i = 0; i < 4; i++) now++, run(.1);
+    CHECK_EQ(h.entries().size(), size_t{1});
+    CHECK_EQ(h.entries().at(0).key, "paid-2");
+    run(1.5);
+    CHECK_EQ(h.display().rotator().current()->flightId, h.entries()[0].flight.id);
+  }
+
+  // A plane that nobody knows the route of: only where it is, until it is lost.
+  struct Small : SampleSource {
+    PlaneSighting sight(const std::string& callsign, Utc now) override {
+      PlaneSighting s = SampleSource::sight(callsign, now);
+      s.match = {};
+      return s;
+    }
+  } small;
+  App g{small};
+  g.setHome({"Hoboken, New Jersey", 40.744, -74.032});
+  Canvas c;
+  Utc now = fixtures::timeAt(.4);
+  const auto run = [&](double seconds) { for (double t = 0; t < seconds; t += .05) g.frame(now, .05, c); };
+  run(.1), g.controls().turn(1), run(.1), g.controls().knob(true), run(1.4), g.controls().knob(false), run(1.5);
+  CHECK(g.input().following && g.entries().empty());
+  const auto& list = g.display().rotator().list();
+  CHECK_EQ(list.size(), size_t{3});
+  CHECK(list[0].screen == Screen::Following && list[1].screen == Screen::Cockpit && list[2].screen == Screen::Overhead);
+  const double near = g.input().followed.distanceMi;
+  now += 600, run(.1);
+  CHECK(g.input().followed.distanceMi > near + 30);
+  g.controls().knob(true), run(1.4), g.controls().knob(false), run(.1);
+  CHECK(!g.input().following);
 }
 
 // Scenes stay on for weeks, and have to move as smoothly then as at first.

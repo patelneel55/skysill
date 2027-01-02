@@ -92,8 +92,12 @@ class App : private ModeHost {
   bool waitingForClock() const;
   void act(const Input&);
   void dismiss();
-  void follow(const OverheadPlane&) override;
-  void stopFollowing() override;
+  Tracked tracked(const OverheadPlane&) const override;
+  bool follow(const OverheadPlane&) override;
+  void stopFollowing(const OverheadPlane&) override;
+  bool wasPicked(const Slide&) const;  // about a plane from the radar
+  void stopFollowing(const std::string& callsign);
+  bool schedule(FlightMatch&, Utc tookOff, Utc now);
   void refreshFollowed(Utc now);
   void refreshClocks(Utc now);
   ModeContext context();
@@ -110,11 +114,11 @@ class App : private ModeHost {
   Response logo(const Request&) const;
   Response preview(const Request&, Utc now);
 
+  // A plane from the radar whose route is not known, or not yet.
   struct Followed {
     bool on = false;
     OverheadPlane plane;  // as it was when it was picked
     TrackedFlight flight;
-    std::string key;      // empty while the route is unknown
     PlaneSighting last;
     Utc since = 0;
   };

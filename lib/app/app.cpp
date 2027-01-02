@@ -99,6 +99,10 @@ void App::refresh(Utc now) {
     dimmed_ = state_.settings.night;  // rather than light up a bedroom at 3 in the morning
     return;
   }
+  refreshFollowed(now);
+  // Nobody is waiting for a plane from the radar, so it goes once it has landed.
+  const auto finished = [&](const Entry& e) { return e.picked() && !e.flight.paused && !needsAlert(e.flight) && !isActive(e.flight, now, state_.settings); };
+  state_.entries.erase(std::remove_if(state_.entries.begin(), state_.entries.end(), finished), state_.entries.end());
   for (auto& e : state_.entries) {
     TrackedFlight& f = e.flight;
     if (e.key.empty()) {  // the source decides cheaply when it is still too early
@@ -130,13 +134,12 @@ void App::refresh(Utc now) {
   // to follow, so that is when to ask for them.
   const bool idle = std::none_of(in_.flights.begin(), in_.flights.end(), [&](const TrackedFlight& f) { return isActive(f, now, state_.settings) || needsAlert(f); });
   Overhead up;
-  const bool choosing = modes_.current().wantsPlanes() && !followed_.on;
+  const bool choosing = modes_.current().wantsPlanes();
   if (state_.home.known()) up = source_.overhead(state_.home.lat, state_.home.lon, state_.settings.overheadRadiusMi, choosing || (idle && state_.settings.enabled(Screen::Overhead)), now);
   in_.overhead = std::move(up.planes);
   in_.overheadKnown = up.known;
   if (modes_.current().wantsForecast()) web_.askForecast(now);
   if (modes_.current().wantsStation()) web_.askStation(now);
-  refreshFollowed(now);
   dimmed_ = isNight(now);
 }
 
@@ -175,7 +178,11 @@ void App::frame(Utc now, double dt, Canvas& c) {
     modes_.step(dt, context(), alerting());
     for (const Input& i : inputs) act(i);
     if (waitingForClock()) c.clear(), drawMessage(c, {}, "FINDING THE TIME", "ONE MOMENT", "WAITING FOR WI-FI");
-    else if (alerting() || modes_.showsFlights()) display_.frame(in_, dt, c);
+    else if (alerting() || modes_.showsFlights()) {
+      display_.frame(in_, dt, c);
+      const Slide* slide = display_.rotator().current();
+      if (slide && controls_.holding() > 0 && wasPicked(*slide)) drawHoldToFollow(c, true, controls_.holding());
+    }
     else modes_.draw(c, context());
     if ((brightnessShown_ -= dt) > 0) drawBrightness(c, static_cast<int>(brightness() * 100 + .5));
     return;
@@ -199,7 +206,7 @@ bool App::waitingForClock() const { return !clockIsSet(now_) && (modes_.showsFli
 
 ModeContext App::context() {
   return {random_, *this, now_, local_, controls_.holding(), in_.overhead, in_.overheadKnown, state_.settings.overheadRadiusMi,
-          in_.following ? &in_.followed : nullptr, cities_, sun_, web_.forecast(),
+          cities_, sun_, web_.forecast(),
           {state_.home.lat, state_.home.lon, state_.home.known()}, web_.station(), heard_ > 0 ? &ear_.sound() : nullptr};
 }
 
@@ -253,7 +260,7 @@ void App::act(const Input& i) {
       else modes_.turn(i.by, now);
       break;
     case Gesture::Click:
-      if (live && slide && (slide->screen == Screen::Overhead || slide->screen == Screen::Following)) openRadar();
+      if (live && slide && slide->screen == Screen::Overhead) openRadar();
       else if (live) display_.resume();
       else {
         modes_.click(now);
@@ -261,7 +268,13 @@ void App::act(const Input& i) {
       }
       break;
     case Gesture::Down: modes_.down(i.ago, now); break;
-    case Gesture::LongHold: modes_.hold(now); break;
+    case Gesture::LongHold:
+      if (live && slide && wasPicked(*slide)) {
+        const auto e = std::find_if(state_.entries.begin(), state_.entries.end(), [&](const Entry& x) { return x.flight.id == slide->flightId; });
+        stopFollowing(e == state_.entries.end() ? followed_.flight.callsign : e->flight.callsign);
+        display_.resume();
+      } else modes_.hold(now);
+      break;
     case Gesture::Knock: modes_.knock(now); break;
     case Gesture::Shake: modes_.shake(now); break;
     case Gesture::HeldTurn: break;
@@ -277,21 +290,60 @@ void App::dismiss() {
   display_.update(in_, now_);
 }
 
-void App::stopFollowing() {
-  followed_ = {};
-  in_.following = false;
+ModeHost::Tracked App::tracked(const OverheadPlane& p) const {
+  if (p.callsign.empty()) return Tracked::No;
+  if (followed_.on && followed_.flight.callsign == p.callsign) return Tracked::Picked;
+  for (const Entry& e : state_.entries)
+    if (e.flight.callsign == p.callsign && isActive(e.flight, now_, state_.settings)) return e.picked() ? Tracked::Picked : Tracked::Listed;
+  return Tracked::No;
 }
 
-void App::follow(const OverheadPlane& p) {
+bool App::wasPicked(const Slide& s) const {
+  return s.flightId == kFollowedId || std::any_of(state_.entries.begin(), state_.entries.end(), [&](const Entry& e) { return e.flight.id == s.flightId && e.picked(); });
+}
+
+void App::stopFollowing(const OverheadPlane& p) { stopFollowing(p.callsign); }
+
+void App::stopFollowing(const std::string& callsign) {
+  if (followed_.flight.callsign == callsign) followed_ = {}, in_.following = false;
+  const auto same = [&](const Entry& e) { return e.picked() && e.flight.callsign == callsign; };
+  state_.entries.erase(std::remove_if(state_.entries.begin(), state_.entries.end(), same), state_.entries.end());
+  changed_ = true;
+}
+
+bool App::follow(const OverheadPlane& p) {
+  changed_ = true;
+  for (const Entry& e : state_.entries)
+    if (e.flight.callsign == p.callsign && isActive(e.flight, now_, state_.settings)) return display_.show(e.flight.id), true;
+  if (state_.entries.size() >= kMaxFlights) return false;
   followed_ = {};
   followed_.on = true;
   followed_.plane = p;
   followed_.since = now_;
   TrackedFlight& f = followed_.flight;
   f.flightNo = p.name, f.callsign = p.callsign, f.type = p.type, f.origin = p.origin, f.dest = p.dest;
-  refreshFollowed(now_);
+  display_.show(kFollowedId);
+  return true;
 }
 
+// With a FlightAware key, somebody adding this flight on a phone would get its
+// schedule, so this looks that up too. False while the answer is on its way.
+bool App::schedule(FlightMatch& m, Utc tookOff, Utc now) {
+  constexpr int kWaitSec = 30, kDelaySec = 8 * 3600;
+  if (state_.key.empty()) return true;
+  const auto found = source_.lookup(m.flightNo, m.date, now);
+  if (found.status == LookupStatus::Pending && now - followed_.since < kWaitSec) return false;
+  Utc closest = kDelaySec;
+  FlightMatch best = m;
+  for (const FlightMatch& x : found.matches) {
+    const Utc apart = std::abs(x.dep - tookOff);
+    if (x.origin == m.origin && x.dest == m.dest && apart < closest) closest = apart, best = x;
+  }
+  m = best;
+  return true;
+}
+
+// It becomes one of the flights as soon as it is known where it is going.
 void App::refreshFollowed(Utc now) {
   in_.following = followed_.on;
   if (!followed_.on) return;
@@ -299,38 +351,44 @@ void App::refreshFollowed(Utc now) {
   TrackedFlight& f = followed_.flight;
   const PlaneSighting s = source_.sight(f.callsign, now);
   if (s.airborne) followed_.last = s;
-  if (followed_.key.empty() && !s.match.key.empty()) {
-    const FlightMatch& m = s.match;
-    followed_.key = m.key;
-    f.origin = m.origin, f.dest = m.dest, f.registration = m.registration, f.shape = m.shape;
-    f.actDep = s.tookOff, f.estArr = s.lands, f.updatedAt = now;
-  }
-  const bool route = !followed_.key.empty();
-  if (route) source_.refresh(followed_.key, f, now);
-  const PlaneSighting& last = followed_.last;
-  const Utc heard = std::max(last.at, followed_.since);
-  if (route ? !isActive(f, now, state_.settings) : now - heard > kForgetSec) {
+  FlightMatch match = s.match;
+  if (!match.key.empty() && state_.entries.size() < kMaxFlights && schedule(match, s.tookOff, now)) {
+    Entry e;
+    e.date = match.date.empty() ? s.match.date : match.date;
+    resolve(e, match);
+    if (e.flight.type.empty()) e.flight.type = f.type;
+    if (e.flight.registration.empty()) e.flight.registration = s.match.registration;
+    e.flight.callsign = f.callsign;  // it is the one in the air
+    e.flight.id = nextId_++;
+    // On its way already. The source puts these right, at once for a schedule.
+    e.flight.actDep = s.tookOff, e.flight.estArr = s.lands, e.flight.updatedAt = match.key == s.match.key ? now : 0;
+    display_.renamed(kFollowedId, e.flight.id);
+    state_.entries.push_back(std::move(e));
     followed_ = {};
     in_.following = false;
     return;
   }
 
+  const PlaneSighting& last = followed_.last;
+  const Utc heard = std::max(last.at, followed_.since);
+  if (now - heard > kForgetSec) {
+    followed_ = {};
+    in_.following = false;
+    return;
+  }
   // American private planes send their registration, and N401FN is not airline N4.
   const std::string& sign = f.callsign;
   const bool isPrivate = sign.size() > 1 && sign[0] == 'N' && sign[1] >= '0' && sign[1] <= '9';
   paint(f, isPrivate ? "" : airlineOf(f.flightNo), now);
 
-  f.day = dayOf(f, now);
   FollowedPlane& out = in_.followed;
   out.flight = makeView(f, now);
-  out.hasRoute = route;
+  out.hasRoute = !f.origin.empty() && !f.dest.empty();
   out.lost = now - heard > kLostSec;
   out.distanceMi = last.at ? milesBetween(state_.home.lat, state_.home.lon, last.lat, last.lon) : followed_.plane.distanceMi;
-  if (!route) {
-    out.flight.altFt = last.at ? last.altFt : followed_.plane.altFt;
-    out.flight.speedMph = last.speedMph;
-    out.flight.heading = std::max(0.0, last.heading), out.flight.climbFpm = last.climbFpm;
-  }
+  out.flight.altFt = last.at ? last.altFt : followed_.plane.altFt;
+  out.flight.speedMph = last.speedMph;
+  out.flight.heading = std::max(0.0, last.heading), out.flight.climbFpm = last.climbFpm;
 }
 
 // Home first, then wherever people are flying from and to, then a few that are

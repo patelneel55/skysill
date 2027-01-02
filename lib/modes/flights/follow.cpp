@@ -8,13 +8,6 @@ using namespace art;
 namespace {
 constexpr double kSayingSeconds = 1.3;
 
-void drawHolding(Canvas& c, bool stop, double fraction) {
-  const int x = stop ? 28 : 36;
-  c.rect(x - 1, 22, 130 - x, 10, kBlack);
-  c.text(kSmall, stop ? "HOLD TO STOP" : "HOLD TO FOLLOW", x, 22, kWhite);
-  bar(c, x, 30, (128 - x) * std::min(1.f, static_cast<float>(fraction)), 2, stop ? kRed : kGreen);
-}
-
 void drawSaying(Canvas& c, const std::string& above, const std::string& main, bool good, float t) {
   for (int i = 0; i < 30; i++) {
     const float a = i / 30.f * kTurn, r = t * 60;
@@ -30,34 +23,30 @@ void drawSaying(Canvas& c, const std::string& above, const std::string& main, bo
 void FollowMode::open(int, const ModeContext&) {
   t_.restart();
   saying_ = 0;
-  fact_ = 0;
+  going_ = false;
 }
 
 const OverheadPlane* FollowMode::chosen(const std::vector<OverheadPlane>& planes) const {
   return planes.empty() ? nullptr : &planes[picker_.find(planes)];
 }
 
-void FollowMode::turn(int by, const ModeContext& in) {
-  if (in.followed) fact_ = wrapInt(static_cast<int>(fact_) + by, static_cast<int>(in.followed->facts().size()));
-  else picker_.turn(by, in.planes);
-}
-
 void FollowMode::hold(const ModeContext& in) {
-  if (in.followed) {
-    in.host.stopFollowing();
-    return say("STOPPED", "FOLLOWING", false);
-  }
   const OverheadPlane* p = chosen(in.planes);
   if (!p) return;
   if (p->callsign.empty()) return say("NO CALLSIGN", "CAN'T FOLLOW", false);
-  say("FOLLOWING", p->name, true);
-  in.host.follow(*p);
+  const ModeHost::Tracked was = in.host.tracked(*p);
+  if (was == ModeHost::Tracked::Picked) {
+    in.host.stopFollowing(*p);
+    return say("STOPPED", "FOLLOWING", false);
+  }
+  if (!in.host.follow(*p)) return say("TOO MANY FLIGHTS", "CAN'T FOLLOW", false);
+  say(was == ModeHost::Tracked::Listed ? "ALREADY ADDED" : "FOLLOWING", p->name, true);
+  going_ = true;
 }
 
 void FollowMode::say(const std::string& above, const std::string& main, bool good) {
   above_ = above, main_ = main, good_ = good;
   saying_ = kSayingSeconds;
-  fact_ = 0;
 }
 
 void FollowMode::step(double dt, const ModeContext& in) {
@@ -68,14 +57,12 @@ void FollowMode::step(double dt, const ModeContext& in) {
 
 void FollowMode::draw(Canvas& c, const ModeContext& in) const {
   if (saying_ > 0) return drawSaying(c, above_, main_, good_, static_cast<float>(kSayingSeconds - saying_));
-  if (in.followed) {
-    drawFollowing(c, *in.followed, fact_);
-  } else {
-    const OverheadPlane* p = chosen(in.planes);
-    const size_t at = p ? p - in.planes.data() : 0;
-    drawOverhead(c, in.planes, at, in.radiusMi, t_.seconds(), in.planesKnown);
-    if (!p) return;
-    c.text(kSmall, std::to_string(at + 1) + "/" + std::to_string(in.planes.size()), 128, 13, kGrey, Align::Right);
-  }
-  if (in.holding > 0) drawHolding(c, in.followed, in.holding);
+  const OverheadPlane* p = chosen(in.planes);
+  const size_t at = p ? p - in.planes.data() : 0;
+  drawOverhead(c, in.planes, at, in.radiusMi, t_.seconds(), in.planesKnown);
+  if (!p) return;
+  const ModeHost::Tracked tracked = in.host.tracked(*p);
+  if (tracked != ModeHost::Tracked::No) c.text(kSmall, "ADDED", 128, 13, kGreen, Align::Right);
+  else c.text(kSmall, std::to_string(at + 1) + "/" + std::to_string(in.planes.size()), 128, 13, kGrey, Align::Right);
+  if (in.holding > 0) drawHoldToFollow(c, tracked == ModeHost::Tracked::Picked, in.holding);
 }

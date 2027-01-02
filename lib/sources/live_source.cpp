@@ -440,6 +440,7 @@ PlaneSighting LiveSource::sight(const std::string& callsign, Utc now) {
   // The day it left, on the clock at the origin.
   const std::string date = writeTime(out.tookOff + offsetAt(l->from, out.tookOff)).substr(0, 10);
   out.match = matchFor(flightNumberOf(callsign), callsign, date, *l);
+  out.match.date = date;
   out.match.type = aircraftName(p.type), out.match.shape = aircraftShape(p.type), out.match.registration = p.registration;
   return out;
 }

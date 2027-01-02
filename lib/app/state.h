@@ -19,6 +19,8 @@ struct Entry {
   std::string originZone, destZone;
   bool pickup = false;
 
+  bool picked() const { return flight.person.empty(); }  // from the radar, so nobody we know is on it
+
   // Not saved.
   bool choose = false;  // the schedule is out, and the number is used twice that day
   std::string mapped;   // the route that flight.map shows

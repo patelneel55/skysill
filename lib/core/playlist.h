@@ -15,7 +15,7 @@ struct Slide {
   std::tuple<Screen, int, int> key() const { return {screen, flightId, page}; }
 };
 
-constexpr int kFollowedId = -1;  // the plane picked from the radar, in `flightId`
+constexpr int kFollowedId = -1;  // the plane picked from the radar, while its route is unknown
 constexpr int kPeoplePerPage = 3;
 
 // `active` and `alerts` are in the order the user sees them. An empty result
@@ -24,7 +24,7 @@ constexpr int kPeoplePerPage = 3;
 // With several people, each gets their Flight screen and one extra, which changes
 // every time around. `cycle` counts the times around. With `everything`, they get
 // all of their screens, for someone going through them with the knob.
-// `following` adds the plane picked from the radar.
+// `following` adds a plane picked from the radar that is not in `active`.
 std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const std::vector<FlightView>& alerts,
                                  const Settings&, unsigned cycle = 0, bool everything = false, const FlightView* following = nullptr);
 
@@ -35,7 +35,10 @@ class Rotator {
   void next() { skip_ = true; }
   // Someone is choosing with the knob: move, then stay there until release(),
   // or until that screen is no longer there.
-  void step(int by) { steps_ += by, held_ = true; }
+  void step(int by) { steps_ += by, held_ = true, wanted_ = 0; }
+  // Goes to the first screen of that flight, as soon as there is one, and on from there.
+  void show(int flightId) { release(), wanted_ = flightId; }
+  void renamed(int from, int to) { if (wanted_ == from || (current() && current()->flightId == from)) show(to); }
   void release() { steps_ = 0, held_ = false, elapsed_ = .4; }  // its full time again, without the wipe
   bool held() const { return held_; }
 
@@ -59,4 +62,5 @@ class Rotator {
   double elapsed_ = 0;
   bool skip_ = false, held_ = false;
   int steps_ = 0;
+  int wanted_ = 0;  // a flight, 0 for none
 };

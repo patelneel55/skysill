@@ -23,9 +23,8 @@ std::vector<Slide> buildPlaylist(const std::vector<FlightView>& active, const st
 
   const auto addFollowed = [&] {
     if (!following) return;
-    out.push_back({Screen::Following, 0, 0, usual});
+    out.push_back({Screen::Following, kFollowedId, 0, usual});
     if (following->speedMph > 0 && s.enabled(Screen::Cockpit)) out.push_back({Screen::Cockpit, kFollowedId, 0, usual});
-    if (following->day && s.enabled(Screen::Day)) out.push_back({Screen::Day, kFollowedId, 0, usual});
   };
   if (active.empty()) {
     addFollowed();
@@ -96,6 +95,10 @@ void Rotator::update(const std::vector<Slide>& list, double dt) {
       if (!index_) cycle_++;
       elapsed_ = 0;
     }
+  }
+  if (wanted_) {
+    const auto it = std::find_if(list_.begin(), list_.end(), [this](const Slide& s) { return s.flightId == wanted_; });
+    if (it != list_.end()) index_ = it - list_.begin(), elapsed_ = 0, wanted_ = 0;
   }
   if (steps_) {
     const int n = static_cast<int>(list_.size());

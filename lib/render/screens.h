@@ -45,6 +45,7 @@ void drawEveryone(Canvas&, const FlightView* people, int count);  // up to 3
 // `shown` is the plane to describe. `known` is false while there is no recent answer.
 void drawOverhead(Canvas&, const std::vector<OverheadPlane>&, size_t shown, double radiusMi, double t, bool known = true);
 void drawAlert(Canvas&, const FlightView&, double t = 0);  // cancelled or diverted
+void drawHoldToFollow(Canvas&, bool stop, double fraction);  // while the knob is held in
 void drawFollowing(Canvas&, const FollowedPlane&, size_t fact);  // `fact` counts through facts()
 // The strip along the bottom while someone turns the knob.
 void drawScreenName(Canvas&, const std::string& name, size_t index, size_t count, bool automatic);

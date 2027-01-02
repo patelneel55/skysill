@@ -62,7 +62,7 @@ void Display::frame(const DisplayInput& in, double dt, Canvas& c) {
   label_ -= dt;
   if (label_ > 0 && slide->screen != Screen::Alert) {
     std::string name = rotator_.held() ? upper(plain(infoFor(slide->screen).name)) : "AUTOMATIC";
-    if (rotator_.held() && v && active_.size() > 1) name += " " + (v->person.empty() ? v->flightNo : v->person);
+    if (rotator_.held() && v && active_.size() > 1) name += " " + v->who();
     drawScreenName(c, name, rotator_.index(), rotator_.count(), !rotator_.held());
   }
   if (!rotator_.held() && rotator_.count() > 1 && rotator_.elapsed() < kWipeSeconds) drawWipe(c, rotator_.elapsed() / kWipeSeconds);

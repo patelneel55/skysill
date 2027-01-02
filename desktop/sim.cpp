@@ -130,7 +130,7 @@ class World {
     j.field("index", r.current() ? static_cast<int>(r.index()) : -1).array("playlist");
     for (const Slide& s : r.list()) {
       std::string who;
-      for (const auto& e : app_.entries()) if (e.flight.id == s.flightId) who = e.flight.person;
+      for (const auto& e : app_.entries()) if (e.flight.id == s.flightId) who = e.flight.person.empty() ? e.flight.flightNo : e.flight.person;
       j.object().field("screen", infoFor(s.screen).name).field("who", who).field("seconds", s.seconds).end();
     }
     j.end().array("flights");

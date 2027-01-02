@@ -53,8 +53,11 @@ struct ClockCity {
 class ModeHost {
  public:
   virtual ~ModeHost() = default;
-  virtual void follow(const OverheadPlane&) = 0;
-  virtual void stopFollowing() = 0;
+  enum class Tracked { No, Picked, Listed };  // from the radar, or added on a phone for somebody
+  virtual Tracked tracked(const OverheadPlane&) const = 0;
+  // Puts it with the flights, like one added on a phone. False when there is no room.
+  virtual bool follow(const OverheadPlane&) = 0;
+  virtual void stopFollowing(const OverheadPlane&) = 0;
 };
 
 // What is true now. New each frame.
@@ -67,7 +70,6 @@ struct ModeContext {
   const std::vector<OverheadPlane>& planes;
   bool planesKnown = true;
   int radiusMi = 10;
-  const FollowedPlane* followed = nullptr;  // null when there is none
   const std::vector<ClockCity>& cities;     // home first
   SunTimes sun = {};
   const Forecast& forecast;

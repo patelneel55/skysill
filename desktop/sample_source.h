@@ -57,6 +57,7 @@ class SampleSource : public FlightSource {
       }
       out.match.key = key, out.match.flightNo = out.match.callsign = callsign, out.match.type = p.type;
       out.match.origin = p.origin, out.match.dest = p.dest;
+      out.match.originZone = zone(p.origin), out.match.destZone = zone(p.dest), out.match.date = "2026-12-26", out.match.registration = "N000SK";
       out.tookOff = since - 70 * 60, out.lands = since + 60 * 60;
       out.airborne = now < out.lands;
       out.at = std::min(now, out.lands);

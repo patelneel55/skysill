@@ -237,7 +237,8 @@ void drawScreen(Canvas& c, Screen s, const ScreenData& d, double t) {
 void drawFlight(Canvas& c, const FlightView& v, double t) {
   airlineMark(c, 0, 4, v);
   c.text(kSmall, v.flightNo, 28, 0, kWhite);
-  c.text(kSmall, v.person, 128, 0, kAmber, Align::Right);
+  if (v.person.empty()) c.text(kSmall, v.registration, 128, 0, kBlue, Align::Right);
+  else c.text(kSmall, v.person, 128, 0, kAmber, Align::Right);
   c.text(kMedium, v.origin, 28, 8, kWhite);
   c.text(kMedium, v.dest, 128, 8, kWhite, Align::Right);
   progressLine(c, 52, 102, 14, v.progress);
@@ -257,7 +258,8 @@ void drawEveryone(Canvas& c, const FlightView* people, int count) {
   for (int i = 0; i < count; i++) {
     const FlightView& v = people[i];
     const int y = i * 11 + 1 + (3 - count) * 5;
-    c.text(kSmall, v.person.substr(0, 5), 0, y, kAmber);
+    const std::string& who = v.who();
+    c.text(kSmall, v.person.empty() && who.size() > 5 ? who.substr(2) : who.substr(0, 5), 0, y, kAmber);  // without the airline
     c.text(kSmall, v.origin, 29, y, kWhite);
     progressLine(c, 47, 79, y + 3, v.progress);
     c.text(kSmall, v.dest, 84, y, kWhite);
@@ -390,7 +392,7 @@ void drawDeck(Canvas& c, const FlightView& v) {
 
 void drawPickup(Canvas& c, const FlightView& v, double t) {
   const bool late = !v.landed() && v.leaveInMin <= 0;
-  c.text(kSmall, v.person + (v.landed() ? " HAS" : " LANDS IN"), 0, 0, kAmber);
+  c.text(kSmall, v.who() + (v.landed() ? " HAS" : " LANDS IN"), 0, 0, kAmber);
   c.text(kLarge, v.landed() ? "LANDED" : compact(v.minutesLeft, " MIN"), 0, 5, v.stale ? kGrey : kWhite);
   const std::string note = !v.landed() ? (late ? "TIME TO LEAVE" : "LEAVE IN " + compact(v.leaveInMin, "M"))
                            : !v.meetNote.empty() ? v.meetNote
@@ -428,6 +430,13 @@ void drawFollowing(Canvas& c, const FollowedPlane& f, size_t fact) {
   const auto facts = f.facts();
   fact %= facts.size();
   c.text(kSmall, facts[fact], 28, 24, f.lost && facts.size() == 1 ? kGrey : colors[fact % 4]);
+}
+
+void drawHoldToFollow(Canvas& c, bool stop, double fraction) {
+  const int x = stop ? 28 : 36;
+  c.rect(x - 1, 22, 130 - x, 10, kBlack);
+  c.text(kSmall, stop ? "HOLD TO STOP" : "HOLD TO FOLLOW", x, 22, kWhite);
+  bar(c, x, 30, (128 - x) * std::min(1.f, static_cast<float>(fraction)), 2, stop ? kRed : kGreen);
 }
 
 void drawScreenName(Canvas& c, const std::string& name, size_t index, size_t count, bool automatic) {

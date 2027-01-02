@@ -14,7 +14,7 @@ struct DisplayInput {
   std::vector<OverheadPlane> overhead;
   bool overheadKnown = true;  // false while there is no recent answer
   Settings settings;
-  bool following = false;     // `followed` is a plane picked from the radar
+  bool following = false;     // `followed` is a plane picked from the radar that has no known route
   FollowedPlane followed;
 };
 
@@ -26,6 +26,8 @@ class Display {
   void next() { rotator_.next(); }
   void turn(int by);  // choose a screen and stay on it
   void resume();      // go back to changing by itself
+  void show(int flightId) { rotator_.show(flightId); }  // start with that one
+  void renamed(int from, int to) { rotator_.renamed(from, to); }
   const std::string& planeShown() const { return picker_.name(); }  // name of the one on Overhead
   const Rotator& rotator() const { return rotator_; }
 

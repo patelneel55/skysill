@@ -91,6 +91,8 @@ struct FlightView {
   std::shared_ptr<const PlaneDay> day;  // null when nobody knows
   double dayPlace = 0;                  // as from placeIn()
 
+  // A flight picked from the radar has nobody on it.
+  const std::string& who() const { return person.empty() ? flightNo : person; }
   bool landed() const { return progress >= 1; }
   bool airborne() const { return progress > 0 && progress < 1; }
 };
@@ -112,7 +114,8 @@ struct OverheadPlane {
   bool heavy = false;         // and they add that
 };
 
-// A plane picked from the radar, followed until it lands.
+// A plane picked from the radar, until its route is known. Then it is a flight
+// like any other. Private planes never get that far.
 struct FollowedPlane {
   FlightView flight;
   bool hasRoute = false;  // false: only where it is, not where it is going

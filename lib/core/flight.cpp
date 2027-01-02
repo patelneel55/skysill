@@ -166,6 +166,6 @@ std::vector<std::string> FollowedPlane::facts() const {
   if (!lost) out.push_back(withCommas(distanceMi) + " MI FROM YOU");
   out.push_back(withCommas(flight.altFt) + " FT");
   if (flight.speedMph > 0) out.push_back(withCommas(flight.speedMph) + " MPH");
-  if (hasRoute) out.push_back(flight.minutesLeft ? "LANDS IN " + hoursMinutes(flight.minutesLeft) : "LANDING");
+  if (hasRoute && flight.minutesLeft) out.push_back("LANDS IN " + hoursMinutes(flight.minutesLeft));
   return out;
 }

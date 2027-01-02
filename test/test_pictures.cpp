@@ -55,13 +55,14 @@ FlightView busyDay(double place) {
 
 void station(Canvas& c, const Orbit* orbit) {
   struct Nobody : ModeHost {
-    void follow(const OverheadPlane&) override {}
-    void stopFollowing() override {}
+    Tracked tracked(const OverheadPlane&) const override { return Tracked::No; }
+    bool follow(const OverheadPlane&) override { return true; }
+    void stopFollowing(const OverheadPlane&) override {}
   } nobody;
   Random random;
   const Forecast forecast;
   const Utc now = fixtures::timeAt(.4);
-  const ModeContext in = {random, nobody, now, now, 0, {}, true, 10, nullptr, {}, {}, forecast, {40.71, -74.01, true}, orbit};
+  const ModeContext in = {random, nobody, now, now, 0, {}, true, 10, {}, {}, forecast, {40.71, -74.01, true}, orbit};
   StationMode s;
   s.open(0, in), s.step(.5, in), s.draw(c, in);
 }
@@ -87,6 +88,8 @@ std::map<std::string, Draw> cases() {
       {"alert_diverted", [](Canvas& c) { drawAlert(c, view(0, [](TrackedFlight& f) { f.diverted = true, f.divertedTo = "PHL"; })); }},
       {"alert_diverted_unknown", [](Canvas& c) { drawAlert(c, view(2, [](TrackedFlight& f) { f.diverted = true; })); }},
       {"alert_dismiss", [](Canvas& c) { drawAlert(c, view(1, [](TrackedFlight& f) { f.cancelled = true; }), 4.5); }},
+      {"picked_flight", [](Canvas& c) { FlightView v = view(1); v.person = ""; drawFlight(c, v, 0); }},
+      {"picked_everyone", [](Canvas& c) { FlightView all[] = {view(0), view(1), view(2)}; all[1].person = all[2].person = ""; drawEveryone(c, all, 3); }},
       {"follow_route", [](Canvas& c) { drawFollowing(c, followed(true, false), 3); }},
       {"follow_no_route", [](Canvas& c) { drawFollowing(c, followed(false, false), 0); }},
       {"follow_lost", [](Canvas& c) { drawFollowing(c, followed(false, true), 0); }},

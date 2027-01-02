@@ -51,7 +51,7 @@ There is one knob, which also clicks, and one button.
 
 | Menu | What's in it |
 |---|---|
-| **Flights** | Live flights, and **Follow a plane**: turn through the planes on the radar and hold the knob on one. It then joins your screens until it lands. **Hall of fame** has eight famous aircraft and what they're known for. |
+| **Flights** | Live flights, and **Follow a plane**: turn through the planes on the radar and hold the knob on one. It joins your flights, like one you add on your phone, until 45 minutes after it lands. To stop sooner, hold the knob on one of its screens. **Hall of fame** has eight famous aircraft and what they're known for. |
 | **Clocks** | A **desk timer** from 5 to 95 minutes, flown as a flight. A **world clock** for home and the cities people are flying to: click it, then turn, to find a good hour to call. A **countdown** to New Year and to dates you add: hold the knob to add one, and click one to remove it. A **sunrise alarm** that fills the display with dawn over half an hour. |
 | **Games** | **Land the plane**, with the knob as your height. **Guess the tail** and **Guess the route**. **Air traffic control**: clear planes to land without letting two meet or one run dry. A **reaction test** for up to four people. |
 | **Scenes** | Night sky, sunset clouds, a runway at dusk, northern lights, a city at night and a rainy window. Click to show the time. **Window seat** is the view past the wing, with your real weather, sunrise and sunset: turn to look up to a day ahead or back. **Fireworks** go up when you click. |
@@ -62,7 +62,7 @@ Knocking on the desk wakes the pet. The microphones are on only while Music is o
 
 The timer and the alarm keep going while you do something else, and take over the display when it's time. When the alarm is up, the button snoozes it for nine minutes and a click stops it. It makes no sound.
 
-**It remembers.** After a power cut, Skysill carries on where it was: your flights, including ones already in the air, your settings and location, the FlightAware key, alarms, countdowns, the pet, your sketch, and the clock or scene that was on. A timer that was running, a game in progress and a plane picked from the radar are not kept.
+**It remembers.** After a power cut, Skysill carries on where it was: your flights, including ones already in the air, your settings and location, the FlightAware key, alarms, countdowns, the pet, your sketch, and the clock or scene that was on. A timer that was running and a game in progress are not kept.
 
 The design these follow is in [`docs/knob`](docs/knob).
 
