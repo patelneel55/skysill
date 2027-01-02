@@ -328,6 +328,10 @@ const Leg* LiveSource::legFor(const std::string& callsign, const Position& p, bo
 
 LiveSource::Sighting& LiveSource::look(const std::string& callsign, int everySec) {
   Sighting& s = sightings_[callsign];
+  // The radar may have heard it just now, and then there is no need to wait.
+  if (areaAnswered_ > s.answered && clock_ - areaAnswered_ < everySec)
+    for (const Plane& p : planes_)
+      if (p.callsign == callsign) s.now = p.at, s.seen = s.answered = areaAnswered_, s.asked = std::max(s.asked, areaAnswered_);
   if (clock_ - s.asked < (s.waiting ? kPatience : everySec)) return s;
   const bool sent = ask(std::string(kAdsb) + "v2/callsign/" + callsign, [this, callsign](int status, const std::string& body) {
     Sighting& to = sightings_[callsign];

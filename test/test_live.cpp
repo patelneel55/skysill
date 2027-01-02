@@ -247,6 +247,18 @@ void sightings() {
   s = see("UAL1149", 120);
   CHECK(!s.airborne && s.at >= heard && s.at < b.now - 60);
 
+  // Picked from the radar, it is known at once, even if the service then falls silent.
+  {
+    Bench r;
+    r.web.answers["vrs-standing-data"] = {200, route("SFO", "EWR")};
+    r.web.answers["v3/lat"] = {200, plane("UAL1149", 41.83, -88.34, 37000, 470, 86, 0)};
+    r.web.answers["v2/callsign"] = {429, ""};
+    for (int i = 0; i < 5; i++, r.now++) r.source.overhead(41.8, -88.3, 20, true, r.now), r.web.deliver();
+    const PlaneSighting now = r.source.sight("UAL1149", r.now);
+    CHECK(now.airborne && now.at > kNow - 1 && now.match.origin + now.match.dest == "SFOEWR");
+    CHECK_EQ(r.web.count("v2/callsign"), 0);
+  }
+
   // A private plane sends its registration. There is no route to look up.
   b.web.answers["v2/callsign/N12114"] = {200, plane("N12114", 40.8, -74.1, 2500, 110, 20, 0)};
   const int routes = b.web.count("vrs-standing-data");
